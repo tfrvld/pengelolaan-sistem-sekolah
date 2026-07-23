@@ -14,26 +14,27 @@ const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
 
 // Sumber: daftar-guru & daftar-tendik UPT SPF SD NEGERI 106817 SIDODADI (2026-07-15)
+// Nama sudah dinormalisasi ke Title Case (lihat scripts/migrate-title-case.mjs)
 const guruList = [
-  "DEVI BR GINTING",
+  "Devi Br Ginting",
   "Ester Kessia Gurning",
-  "FAUZIAH HAFNI",
-  "IKA RAHMA WATI",
+  "Fauziah Hafni",
+  "Ika Rahma Wati",
   "Ira Tania Tarigan",
   "Irena Br Barus",
   "Juni Veronika Br Sitepu",
   "Mira Br Barus",
   "Mitra Susanti",
-  "MUHAMMAD HIDAYAT",
+  "Muhammad Hidayat",
   "Nurliana Br Perangin Angin",
   "Pengarapen",
   "Rasmin Natalia Br Sembiring",
   "Ratna Barus",
-  "SELLY FERBINA GINTING",
+  "Selly Ferbina Ginting",
   "Suprapto",
-  "IRMA LESTARI UJUNG",
-  "MUHAMMAD RIZAL",
-  "PICA WARDANI",
+  "Irma Lestari Ujung",
+  "Muhammad Rizal",
+  "Pica Wardani",
 ];
 
 const adminList = [{ nama: "Ngatiman", keterangan: "Kepala Sekolah" }];

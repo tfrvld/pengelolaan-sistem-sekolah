@@ -9,7 +9,9 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "seed": "node scripts/seed.mjs",
-    "seed:asli": "node scripts/seed-data-asli.mjs"
+    "seed:asli": "node scripts/seed-data-asli.mjs",
+    "migrate:title-case": "node scripts/migrate-title-case.mjs",
+    "setup:auth-accounts": "node scripts/buat-akun-auth.mjs"
   },
   "dependencies": {
     "firebase": "^12.16.0",
@@ -26,6 +28,7 @@
     "@types/react": "^19.2.17",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.3",
+    "firebase-admin": "^14.2.0",
     "oxlint": "^1.71.0",
     "typescript": "~6.0.2",
     "vite": "^8.1.1"
