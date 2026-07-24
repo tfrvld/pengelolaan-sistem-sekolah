@@ -17,6 +17,9 @@ export interface UserAkun {
   role: Role;
   mapelAmpuan: string;
   status: "Aktif" | "Nonaktif";
+  uid?: string;
+  email?: string;
+  wajibGantiPassword?: boolean;
 }
 
 export interface KelasDoc {

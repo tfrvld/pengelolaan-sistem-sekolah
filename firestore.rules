@@ -1,14 +1,71 @@
 rules_version = '2';
 
-// CATATAN: Rule ini masih terbuka (read/write bebas) karena aplikasi
-// belum pakai Firebase Auth (login masih "pilih nama" tanpa password).
-// Begitu login sungguhan diaktifkan, ganti "if true" di bawah
-// menjadi pengecekan request.auth != null dan role dari koleksi users.
+// Wajib login untuk semua akses. Role (Admin/Guru) dicek dengan mengambil
+// dokumen users/{uid milik yang login}, makanya ID dokumen di koleksi users
+// HARUS sama dengan UID Firebase Auth (lihat scripts/migrate-uid-sebagai-docid.mjs).
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /{document=**} {
-      allow read, write: if true;
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function myProfile() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && myProfile().role == 'Admin';
+    }
+
+    match /users/{userId} {
+      allow read: if isSignedIn();
+      allow update: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow create, delete: if isAdmin();
+    }
+
+    match /config/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    match /kelas/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    match /mapel/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    match /siswa/{docId} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /absensi/{docId} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /nilai/{docId} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /agenda/{docId} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /absenMasuk/{docId} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /siswaBimbingan/{docId} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /bimbinganWali/{docId} {
+      allow read, write: if isSignedIn();
     }
   }
 }
