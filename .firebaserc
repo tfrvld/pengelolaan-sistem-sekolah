@@ -1,5 +1,15 @@
 {
   "projects": {
     "default": "sdn-absensi-sekolah"
-  }
+  },
+  "targets": {
+    "sdn-absensi-sekolah": {
+      "hosting": {
+        "site-primary": [
+          "sdn-106817-sidodadi"
+        ]
+      }
+    }
+  },
+  "etags": {}
 }
