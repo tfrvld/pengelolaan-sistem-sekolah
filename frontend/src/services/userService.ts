@@ -1,5 +1,6 @@
-import { addDoc, collection, deleteDoc, doc, getDocs, query, where } from "firebase/firestore";
+import { deleteDoc, doc, getDocs, collection, query, setDoc, where } from "firebase/firestore";
 import { db } from "../firebase";
+import { buatAkunGuruBaru } from "./authService";
 import type { UserAkun } from "../types";
 
 export async function getUsersAktif(): Promise<UserAkun[]> {
@@ -15,11 +16,15 @@ export async function getUsersAktif(): Promise<UserAkun[]> {
 }
 
 export async function tambahGuru(nama: string, mapelAmpuan: string): Promise<void> {
-  await addDoc(collection(db, "users"), {
+  const { uid, email } = await buatAkunGuruBaru(nama);
+  await setDoc(doc(db, "users", uid), {
     nama,
     role: "Guru",
     mapelAmpuan,
     status: "Aktif",
+    uid,
+    email,
+    wajibGantiPassword: true,
   });
 }
 

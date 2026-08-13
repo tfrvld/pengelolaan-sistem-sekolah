@@ -93,7 +93,12 @@ export default function Pengaturan() {
       const u = await getUsersAktif();
       setGuruList(u.filter((g) => g.role === "Guru"));
     } catch (err) {
-      Swal.fire("Gagal", (err as Error).message, "error");
+      const kode = (err as { code?: string }).code;
+      const pesan =
+        kode === "auth/email-already-in-use"
+          ? "Ada guru lain dengan nama yang sama persis. Tambahkan nama tengah/belakang untuk membedakan."
+          : (err as Error).message;
+      Swal.fire("Gagal", pesan, "error");
     }
   }
 

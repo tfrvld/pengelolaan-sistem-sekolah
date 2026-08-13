@@ -12,7 +12,8 @@
     "seed:asli": "node scripts/seed-data-asli.mjs",
     "migrate:title-case": "node scripts/migrate-title-case.mjs",
     "setup:auth-accounts": "node scripts/buat-akun-auth.mjs",
-    "migrate:uid-docid": "node scripts/migrate-uid-sebagai-docid.mjs"
+    "migrate:uid-docid": "node scripts/migrate-uid-sebagai-docid.mjs",
+    "reset-password": "node scripts/reset-password-guru.mjs"
   },
   "dependencies": {
     "firebase": "^12.16.0",

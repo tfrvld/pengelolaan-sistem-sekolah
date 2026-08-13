@@ -1,0 +1,16 @@
+{
+  "name": "sdn-wa-notifikasi",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "secret:fonnte": "wrangler secret put FONNTE_TOKEN",
+    "secret:appsecret": "wrangler secret put APP_SECRET"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.0.0",
+    "typescript": "^5.7.0",
+    "wrangler": "^4.0.0"
+  }
+}

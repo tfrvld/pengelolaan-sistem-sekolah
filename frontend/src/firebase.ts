@@ -1,4 +1,4 @@
-import { initializeApp } from "firebase/app";
+import { initializeApp, getApps, getApp } from "firebase/app";
 import { getFirestore } from "firebase/firestore";
 import { getAuth } from "firebase/auth";
 
@@ -14,3 +14,11 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app);
 export const auth = getAuth(app);
+
+// Instance kedua, terpisah dari sesi login utama - dipakai khusus untuk
+// membuat akun guru baru dari panel Admin tanpa membuat sesi Admin
+// ter-switch ke akun yang baru dibuat (lihat authService.buatAkunGuruBaru).
+const secondaryApp = getApps().some((a) => a.name === "secondary")
+  ? getApp("secondary")
+  : initializeApp(firebaseConfig, "secondary");
+export const secondaryAuth = getAuth(secondaryApp);

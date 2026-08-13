@@ -44,6 +44,7 @@ export interface SiswaDoc {
   nama: string;
   kelas: string;
   barcode: string;
+  nomorOrtu?: string;
 }
 
 export type StatusAbsenMasuk = "Tepat Waktu" | "Terlambat" | "Tidak Hadir" | "Belum Absen";

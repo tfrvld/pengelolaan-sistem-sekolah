@@ -5,8 +5,10 @@ import {
   where,
   writeBatch,
   doc,
+  updateDoc,
 } from "firebase/firestore";
 import { db } from "../firebase";
+import { normalisasiNomorWA } from "../utils/nomorWA";
 import type { SiswaDoc } from "../types";
 
 export async function getSiswaByKelas(kelas: string): Promise<SiswaDoc[]> {
@@ -18,6 +20,7 @@ export async function getSiswaByKelas(kelas: string): Promise<SiswaDoc[]> {
       nama: d.data().nama,
       kelas: d.data().kelas,
       barcode: d.data().barcode || "",
+      nomorOrtu: d.data().nomorOrtu || "",
     }))
     .sort((a, b) => a.nama.localeCompare(b.nama));
 }
@@ -56,4 +59,21 @@ export async function generateBarcodeMassal(): Promise<number> {
 export async function getSiswaBarcode(kelas: string): Promise<SiswaDoc[]> {
   const all = await getSiswaByKelas(kelas);
   return all.filter((s) => s.barcode !== "");
+}
+
+export async function updateNomorOrtu(siswaId: string, nomorMentah: string): Promise<string> {
+  const nomorBersih = nomorMentah.trim();
+
+  if (nomorBersih === "") {
+    await updateDoc(doc(db, "siswa", siswaId), { nomorOrtu: "" });
+    return "";
+  }
+
+  const normal = normalisasiNomorWA(nomorBersih);
+  if (!normal) {
+    throw new Error("Format nomor tidak valid. Contoh yang benar: 081234567890");
+  }
+
+  await updateDoc(doc(db, "siswa", siswaId), { nomorOrtu: normal });
+  return normal;
 }

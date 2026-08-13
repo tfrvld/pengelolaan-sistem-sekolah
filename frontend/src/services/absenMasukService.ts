@@ -2,6 +2,7 @@ import { addDoc, collection, doc, getDocs, query, where, writeBatch } from "fire
 import { db } from "../firebase";
 import { getConfig } from "./configService";
 import { getSiswaByKelas } from "./siswaService";
+import { kirimNotifikasiWA, buatPesanAbsenMasuk } from "./notifikasiWaService";
 import type { AbsenMasukRekap, HasilScan, SiswaDoc } from "../types";
 
 function formatTanggal(d: Date): string {
@@ -29,7 +30,13 @@ async function cariSiswaByBarcode(kode: string): Promise<SiswaDoc | null> {
   const snap = await getDocs(q);
   if (snap.empty) return null;
   const d = snap.docs[0];
-  return { id: d.id, nama: d.data().nama, kelas: d.data().kelas, barcode: d.data().barcode };
+  return {
+    id: d.id,
+    nama: d.data().nama,
+    kelas: d.data().kelas,
+    barcode: d.data().barcode,
+    nomorOrtu: d.data().nomorOrtu || "",
+  };
 }
 
 export async function prosesAbsenMasuk(kode: string): Promise<HasilScan> {
@@ -65,6 +72,11 @@ export async function prosesAbsenMasuk(kode: string): Promise<HasilScan> {
     barcode: kode,
   });
 
+  if (siswa.nomorOrtu) {
+    const pesan = buatPesanAbsenMasuk(siswa.nama, statusAbsen, jamTercatat, config.namaSekolah);
+    kirimNotifikasiWA(siswa.nomorOrtu, pesan);
+  }
+
   return { status: "sukses", nama: siswa.nama, kelas: siswa.kelas, statusAbsen, jam: jamTercatat };
 }
 
@@ -73,6 +85,7 @@ async function finalisasiAbsenOtomatis(tanggal: string): Promise<void> {
   const siswaList = snap.docs.map((d) => ({
     nama: d.data().nama as string,
     kelas: d.data().kelas as string,
+    nomorOrtu: (d.data().nomorOrtu as string) || "",
   }));
   if (siswaList.length === 0) return;
 
@@ -96,6 +109,13 @@ async function finalisasiAbsenOtomatis(tanggal: string): Promise<void> {
     });
   });
   await batch.commit();
+
+  const config = await getConfig();
+  belumAbsen.forEach((s) => {
+    if (!s.nomorOrtu) return;
+    const pesan = buatPesanAbsenMasuk(s.nama, "Tidak Hadir", "-", config.namaSekolah);
+    kirimNotifikasiWA(s.nomorOrtu, pesan);
+  });
 }
 
 export async function getRekapAbsenMasuk(tanggal: string, kelas: string): Promise<AbsenMasukRekap[]> {
