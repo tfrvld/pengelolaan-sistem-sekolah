@@ -105,10 +105,3 @@ sdn-absensi-sekolah/
         ├── components/          # Sidebar, Layout, LoginScreen, Placeholder
         └── pages/                # satu file per halaman/menu
 ```
-
-## Catatan Keamanan (masih berlaku)
-
-`firestore.rules` saat ini mengizinkan baca/tulis bebas karena aplikasi belum
-pakai Firebase Auth sungguhan (kesepakatan sementara sampai pihak sekolah
-memutuskan soal login berpassword). Jangan sebarkan URL aplikasi secara
-publik dulu — terutama sekarang datanya sudah berisi data guru/staf asli.
