@@ -184,6 +184,7 @@ export default function AbsenMasuk() {
                   <tr>
                     <th>Nama</th>
                     <th>Kelas</th>
+                    <th>Shift</th>
                     <th>Jam</th>
                     <th>Status</th>
                   </tr>
@@ -193,6 +194,7 @@ export default function AbsenMasuk() {
                     <tr key={i}>
                       <td>{r.nama}</td>
                       <td>{r.kelas}</td>
+                      <td>{r.shift}</td>
                       <td>{r.jam}</td>
                       <td>
                         <span className={`badge ${badgeClass(r.status)}`}>{r.status}</span>

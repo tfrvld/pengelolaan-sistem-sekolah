@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import Swal from "sweetalert2";
 import { getConfig, updateConfig } from "../../services/configService";
-import { getKelas, tambahKelas, hapusKelas } from "../../services/kelasService";
+import { getKelas, tambahKelas, hapusKelas, ubahShiftKelas } from "../../services/kelasService";
 import { getMapel, tambahMapel, hapusMapel } from "../../services/mapelService";
 import { getUsersAktif, tambahGuru, hapusUser } from "../../services/userService";
-import type { ConfigData, KelasDoc, MapelDoc, UserAkun } from "../../types";
+import { hitungSiswaByKelas, hapusSiswaByKelas } from "../../services/siswaService";
+import type { ConfigData, KelasDoc, MapelDoc, Shift, UserAkun } from "../../types";
 
 export default function Pengaturan() {
   const [config, setConfig] = useState<ConfigData>({
@@ -12,12 +13,15 @@ export default function Pengaturan() {
     linkSpreadsheet: "",
     jamTepatWaktu: "07:15",
     jamBatasAlpa: "08:00",
+    jamTepatWaktuSiang: "12:45",
+    jamBatasAlpaSiang: "13:30",
   });
   const [kelasList, setKelasList] = useState<KelasDoc[]>([]);
   const [mapelList, setMapelList] = useState<MapelDoc[]>([]);
   const [guruList, setGuruList] = useState<UserAkun[]>([]);
 
   const [newKelas, setNewKelas] = useState("");
+  const [newKelasShift, setNewKelasShift] = useState<Shift>("Pagi");
   const [newMapel, setNewMapel] = useState("");
   const [newGuruNama, setNewGuruNama] = useState("");
   const [newGuruMapel, setNewGuruMapel] = useState("");
@@ -49,10 +53,30 @@ export default function Pengaturan() {
     }
   }
 
+  async function handleSaveJadwal(shift: Shift) {
+    Swal.fire({ title: "Menyimpan...", didOpen: () => Swal.showLoading() });
+    try {
+      await updateConfig(
+        shift === "Pagi"
+          ? { jamTepatWaktu: config.jamTepatWaktu, jamBatasAlpa: config.jamBatasAlpa }
+          : { jamTepatWaktuSiang: config.jamTepatWaktuSiang, jamBatasAlpaSiang: config.jamBatasAlpaSiang }
+      );
+      Swal.fire("Sukses", `Jadwal shift ${shift} tersimpan`, "success");
+    } catch (err) {
+      Swal.fire("Gagal", (err as Error).message, "error");
+    }
+  }
+
+  async function handleToggleShift(k: KelasDoc) {
+    const baru: Shift = k.shift === "Pagi" ? "Siang" : "Pagi";
+    await ubahShiftKelas(k.id, baru);
+    setKelasList(await getKelas());
+  }
+
   async function handleAddKelas() {
     if (!newKelas.trim()) return;
     try {
-      await tambahKelas(newKelas.trim());
+      await tambahKelas(newKelas.trim(), newKelasShift);
       setNewKelas("");
       const k = await getKelas();
       setKelasList(k);
@@ -62,7 +86,31 @@ export default function Pengaturan() {
   }
 
   async function handleDeleteKelas(id: string) {
-    if (!confirm("Hapus kelas ini?")) return;
+    const kelas = kelasList.find((k) => k.id === id);
+    if (!kelas) return;
+
+    const jumlahSiswa = await hitungSiswaByKelas(kelas.nama);
+
+    if (jumlahSiswa === 0) {
+      if (!confirm(`Hapus kelas ${kelas.nama}?`)) return;
+      await hapusKelas(id);
+      setKelasList(await getKelas());
+      return;
+    }
+
+    const hasil = await Swal.fire({
+      title: `Kelas ${kelas.nama} masih punya ${jumlahSiswa} siswa`,
+      text: "Siswa yang tidak ikut dihapus akan tetap ada di database tanpa kelas.",
+      icon: "warning",
+      showDenyButton: true,
+      showCancelButton: true,
+      confirmButtonText: "Hapus kelas + siswanya",
+      denyButtonText: "Hapus kelas saja",
+      cancelButtonText: "Batal",
+    });
+
+    if (hasil.isDismissed) return;
+    if (hasil.isConfirmed) await hapusSiswaByKelas(kelas.nama);
     await hapusKelas(id);
     setKelasList(await getKelas());
   }
@@ -156,31 +204,54 @@ export default function Pengaturan() {
               <i className="fas fa-qrcode"></i> Jadwal Absen Masuk
             </div>
             <div className="card-b">
-              <label className="small fw-bold">Batas Tepat Waktu</label>
-              <input
-                type="time"
-                className="form-control mb-2"
-                value={config.jamTepatWaktu}
-                onChange={(e) => setConfig({ ...config, jamTepatWaktu: e.target.value })}
-              />
-              <button
-                onClick={() => handleSaveConfig("jamTepatWaktu")}
-                className="btn btn-primary w-100 btn-sm mb-3"
-              >
-                Simpan
+              <h6 className="fw-bold text-primary mb-2"><i className="fas fa-sun me-1"></i> Shift Pagi</h6>
+              <div className="row g-2 mb-2">
+                <div className="col-6">
+                  <label className="small fw-bold">Batas Tepat Waktu</label>
+                  <input
+                    type="time"
+                    className="form-control"
+                    value={config.jamTepatWaktu}
+                    onChange={(e) => setConfig({ ...config, jamTepatWaktu: e.target.value })}
+                  />
+                </div>
+                <div className="col-6">
+                  <label className="small fw-bold">Batas Alpa</label>
+                  <input
+                    type="time"
+                    className="form-control"
+                    value={config.jamBatasAlpa}
+                    onChange={(e) => setConfig({ ...config, jamBatasAlpa: e.target.value })}
+                  />
+                </div>
+              </div>
+              <button onClick={() => handleSaveJadwal("Pagi")} className="btn btn-primary w-100 btn-sm mb-3">
+                Simpan Jadwal Pagi
               </button>
-              <label className="small fw-bold">Batas Alpa Otomatis</label>
-              <input
-                type="time"
-                className="form-control mb-2"
-                value={config.jamBatasAlpa}
-                onChange={(e) => setConfig({ ...config, jamBatasAlpa: e.target.value })}
-              />
-              <button
-                onClick={() => handleSaveConfig("jamBatasAlpa")}
-                className="btn btn-primary w-100 btn-sm"
-              >
-                Simpan
+
+              <h6 className="fw-bold text-warning mb-2"><i className="fas fa-cloud-sun me-1"></i> Shift Siang</h6>
+              <div className="row g-2 mb-2">
+                <div className="col-6">
+                  <label className="small fw-bold">Batas Tepat Waktu</label>
+                  <input
+                    type="time"
+                    className="form-control"
+                    value={config.jamTepatWaktuSiang}
+                    onChange={(e) => setConfig({ ...config, jamTepatWaktuSiang: e.target.value })}
+                  />
+                </div>
+                <div className="col-6">
+                  <label className="small fw-bold">Batas Alpa</label>
+                  <input
+                    type="time"
+                    className="form-control"
+                    value={config.jamBatasAlpaSiang}
+                    onChange={(e) => setConfig({ ...config, jamBatasAlpaSiang: e.target.value })}
+                  />
+                </div>
+              </div>
+              <button onClick={() => handleSaveJadwal("Siang")} className="btn btn-warning w-100 btn-sm text-white">
+                Simpan Jadwal Siang
               </button>
             </div>
           </div>
@@ -200,6 +271,15 @@ export default function Pengaturan() {
                   onChange={(e) => setNewKelas(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && handleAddKelas()}
                 />
+                <select
+                  className="form-select form-select-sm"
+                  style={{ maxWidth: 80 }}
+                  value={newKelasShift}
+                  onChange={(e) => setNewKelasShift(e.target.value as Shift)}
+                >
+                  <option value="Pagi">Pagi</option>
+                  <option value="Siang">Siang</option>
+                </select>
                 <button onClick={handleAddKelas} className="btn btn-primary btn-sm">+</button>
               </div>
               <ul className="list-group" style={{ height: 150, overflow: "auto" }}>
@@ -208,7 +288,18 @@ export default function Pengaturan() {
                     key={k.id}
                     className="list-group-item d-flex justify-content-between align-items-center py-1 border-0 mb-1 rounded bg-white small shadow-sm"
                   >
-                    {k.nama}
+                    <span>
+                      {k.nama}{" "}
+                      <span
+                        role="button"
+                        title="Klik untuk ganti shift"
+                        onClick={() => handleToggleShift(k)}
+                        className={`badge ms-1 ${k.shift === "Siang" ? "bg-warning text-dark" : "bg-info text-dark"}`}
+                        style={{ cursor: "pointer" }}
+                      >
+                        {k.shift}
+                      </span>
+                    </span>
                     <button onClick={() => handleDeleteKelas(k.id)} className="btn btn-sm text-danger p-0">
                       <i className="fas fa-times"></i>
                     </button>

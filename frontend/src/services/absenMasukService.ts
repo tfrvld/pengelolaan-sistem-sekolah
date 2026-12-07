@@ -3,7 +3,7 @@ import { db } from "../firebase";
 import { getConfig } from "./configService";
 import { getSiswaByKelas } from "./siswaService";
 import { kirimNotifikasiWA, buatPesanAbsenMasuk } from "./notifikasiWaService";
-import type { AbsenMasukRekap, HasilScan, SiswaDoc } from "../types";
+import type { AbsenMasukRekap, ConfigData, HasilScan, Shift, SiswaDoc } from "../types";
 
 function formatTanggal(d: Date): string {
   const y = d.getFullYear();
@@ -23,6 +23,22 @@ function formatJamMenit(d: Date): string {
   const h = String(d.getHours()).padStart(2, "0");
   const m = String(d.getMinutes()).padStart(2, "0");
   return `${h}:${m}`;
+}
+
+/** Peta nama kelas -> shift. Sekaligus jadi daftar kelas yang masih valid. */
+async function ambilPetaShift(): Promise<Map<string, Shift>> {
+  const snap = await getDocs(collection(db, "kelas"));
+  const peta = new Map<string, Shift>();
+  snap.docs.forEach((d) => {
+    peta.set(String(d.data().nama), (d.data().shift as Shift) || "Pagi");
+  });
+  return peta;
+}
+
+function jadwalShift(config: ConfigData, shift: Shift): { tepatWaktu: string; batasAlpa: string } {
+  return shift === "Siang"
+    ? { tepatWaktu: config.jamTepatWaktuSiang, batasAlpa: config.jamBatasAlpaSiang }
+    : { tepatWaktu: config.jamTepatWaktu, batasAlpa: config.jamBatasAlpa };
 }
 
 async function cariSiswaByBarcode(kode: string): Promise<SiswaDoc | null> {
@@ -57,10 +73,11 @@ export async function prosesAbsenMasuk(kode: string): Promise<HasilScan> {
     return { status: "duplikat", pesan: `${siswa.nama} sudah absen hari ini`, jam: existing.waktu };
   }
 
-  const config = await getConfig();
+  const [config, petaShift] = await Promise.all([getConfig(), ambilPetaShift()]);
+  const shift = petaShift.get(siswa.kelas) || "Pagi";
   const jamSekarang = formatJamMenit(now);
   const statusAbsen: "Tepat Waktu" | "Terlambat" =
-    jamSekarang <= config.jamTepatWaktu ? "Tepat Waktu" : "Terlambat";
+    jamSekarang <= jadwalShift(config, shift).tepatWaktu ? "Tepat Waktu" : "Terlambat";
 
   const jamTercatat = formatJam(now);
   await addDoc(collection(db, "absenMasuk"), {
@@ -80,13 +97,32 @@ export async function prosesAbsenMasuk(kode: string): Promise<HasilScan> {
   return { status: "sukses", nama: siswa.nama, kelas: siswa.kelas, statusAbsen, jam: jamTercatat };
 }
 
+/**
+ * Tandai "Tidak Hadir" untuk siswa yang belum absen. Tiap siswa dinilai memakai
+ * batas alpa SHIFT kelasnya: siswa shift siang baru ditandai setelah batas alpa
+ * siang lewat, tidak ikut ditandai saat batas alpa pagi lewat.
+ */
 async function finalisasiAbsenOtomatis(tanggal: string): Promise<void> {
+  const now = new Date();
+  const todayStr = formatTanggal(now);
+  if (tanggal > todayStr) return;
+
+  const [config, petaShift] = await Promise.all([getConfig(), ambilPetaShift()]);
+  const jamSekarang = formatJamMenit(now);
+
   const snap = await getDocs(collection(db, "siswa"));
-  const siswaList = snap.docs.map((d) => ({
-    nama: d.data().nama as string,
-    kelas: d.data().kelas as string,
-    nomorOrtu: (d.data().nomorOrtu as string) || "",
-  }));
+  const siswaList = snap.docs
+    .map((d) => ({
+      nama: d.data().nama as string,
+      kelas: d.data().kelas as string,
+      nomorOrtu: (d.data().nomorOrtu as string) || "",
+    }))
+    .filter((s) => petaShift.has(s.kelas))
+    .filter((s) => {
+      if (tanggal < todayStr) return true;
+      const batasAlpa = jadwalShift(config, petaShift.get(s.kelas)!).batasAlpa;
+      return jamSekarang >= batasAlpa;
+    });
   if (siswaList.length === 0) return;
 
   const recQ = query(collection(db, "absenMasuk"), where("tanggal", "==", tanggal));
@@ -110,7 +146,10 @@ async function finalisasiAbsenOtomatis(tanggal: string): Promise<void> {
   });
   await batch.commit();
 
-  const config = await getConfig();
+  // WA "Tidak Hadir" hanya untuk hari ini. Tanggal lampau tetap dicatat di database
+  // tapi tidak dikirimi WA (mencegah orang tua dapat WA "tidak hadir" untuk hari lama/libur).
+  if (tanggal !== todayStr) return;
+
   belumAbsen.forEach((s) => {
     if (!s.nomorOrtu) return;
     const pesan = buatPesanAbsenMasuk(s.nama, "Tidak Hadir", "-", config.namaSekolah);
@@ -119,28 +158,23 @@ async function finalisasiAbsenOtomatis(tanggal: string): Promise<void> {
 }
 
 export async function getRekapAbsenMasuk(tanggal: string, kelas: string): Promise<AbsenMasukRekap[]> {
-  const now = new Date();
-  const todayStr = formatTanggal(now);
-  const config = await getConfig();
+  await finalisasiAbsenOtomatis(tanggal);
 
-  const sudahLewatBatasHariIni = tanggal === todayStr && formatJamMenit(now) >= config.jamBatasAlpa;
-  const tanggalSudahLewat = tanggal < todayStr;
-
-  if (tanggalSudahLewat || sudahLewatBatasHariIni) {
-    await finalisasiAbsenOtomatis(tanggal);
-  }
+  const petaShift = await ambilPetaShift();
 
   let siswaList: SiswaDoc[];
   if (kelas) {
     siswaList = await getSiswaByKelas(kelas);
   } else {
     const snap = await getDocs(collection(db, "siswa"));
-    siswaList = snap.docs.map((d) => ({
-      id: d.id,
-      nama: d.data().nama,
-      kelas: d.data().kelas,
-      barcode: d.data().barcode || "",
-    }));
+    siswaList = snap.docs
+      .map((d) => ({
+        id: d.id,
+        nama: d.data().nama,
+        kelas: d.data().kelas,
+        barcode: d.data().barcode || "",
+      }))
+      .filter((s) => petaShift.has(s.kelas));
   }
 
   const recQ = query(collection(db, "absenMasuk"), where("tanggal", "==", tanggal));
@@ -149,11 +183,12 @@ export async function getRekapAbsenMasuk(tanggal: string, kelas: string): Promis
 
   return siswaList
     .map((s) => {
+      const shift = petaShift.get(s.kelas) || "Pagi";
       const found = records.find((r) => r.namaSiswa === s.nama);
       if (found) {
-        return { nama: s.nama, kelas: s.kelas, jam: found.waktu, status: found.status };
+        return { nama: s.nama, kelas: s.kelas, shift, jam: found.waktu, status: found.status };
       }
-      return { nama: s.nama, kelas: s.kelas, jam: "-", status: "Belum Absen" as const };
+      return { nama: s.nama, kelas: s.kelas, shift, jam: "-", status: "Belum Absen" as const };
     })
     .sort((a, b) => a.nama.localeCompare(b.nama));
 }

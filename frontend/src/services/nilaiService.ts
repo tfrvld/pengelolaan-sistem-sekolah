@@ -72,3 +72,41 @@ export async function getLegerDinamis(kelas: string, mapel: string): Promise<Leg
 
   return { headers, data };
 }
+
+/** Nilai yang sudah tersimpan untuk satu judul penilaian: { namaSiswa: "85" } */
+export async function getNilaiJudul(
+  kelas: string,
+  mapel: string,
+  judul: string
+): Promise<Record<string, string>> {
+  const q = query(
+    collection(db, "nilai"),
+    where("kelas", "==", kelas),
+    where("mapel", "==", mapel),
+    where("judulPenilaian", "==", judul)
+  );
+  const snap = await getDocs(q);
+  const hasil: Record<string, string> = {};
+  snap.docs.forEach((d) => {
+    hasil[d.data().namaSiswa as string] = String(d.data().nilai);
+  });
+  return hasil;
+}
+
+/** Hapus satu penilaian (semua nilai siswa untuk judul itu di kelas + mapel tersebut). */
+export async function hapusPenilaian(kelas: string, mapel: string, judul: string): Promise<number> {
+  const q = query(
+    collection(db, "nilai"),
+    where("kelas", "==", kelas),
+    where("mapel", "==", mapel),
+    where("judulPenilaian", "==", judul)
+  );
+  const snap = await getDocs(q);
+  const UKURAN_BATCH = 400;
+  for (let i = 0; i < snap.docs.length; i += UKURAN_BATCH) {
+    const batch = writeBatch(db);
+    snap.docs.slice(i, i + UKURAN_BATCH).forEach((d) => batch.delete(d.ref));
+    await batch.commit();
+  }
+  return snap.docs.length;
+}

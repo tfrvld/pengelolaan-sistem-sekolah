@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Swal from "sweetalert2";
 import { useAuth } from "../context/AuthContext";
 import { getKelas } from "../services/kelasService";
 import { getMapel } from "../services/mapelService";
 import { getSiswaByKelas } from "../services/siswaService";
-import { simpanNilai, getLegerDinamis } from "../services/nilaiService";
+import { simpanNilai, getLegerDinamis, getNilaiJudul, hapusPenilaian } from "../services/nilaiService";
 import { printLaporanPDF } from "../utils/printPdf";
 import { useNamaSekolah } from "../hooks/useNamaSekolah";
 import type { KelasDoc, MapelDoc, NilaiInputRow, LegerRow } from "../types";
@@ -19,12 +19,16 @@ export default function Nilai() {
   const [nKelas, setNKelas] = useState("");
   const [judul, setJudul] = useState("");
   const [inputRows, setInputRows] = useState<NilaiInputRow[]>([]);
+  const [judulLama, setJudulLama] = useState<string | null>(null);
+  const kartuInputRef = useRef<HTMLDivElement>(null);
 
   const [lMapel, setLMapel] = useState("");
   const [lKelas, setLKelas] = useState("");
   const [headers, setHeaders] = useState<string[]>([]);
   const [legerData, setLegerData] = useState<LegerRow[]>([]);
   const [showLeger, setShowLeger] = useState(false);
+  const [legerKelas, setLegerKelas] = useState("");
+  const [legerMapel, setLegerMapel] = useState("");
   const [loadingLeger, setLoadingLeger] = useState(false);
 
   useEffect(() => {
@@ -47,17 +51,24 @@ export default function Nilai() {
     setInputRows((rows) => rows.map((r) => (r.nama === nama ? { ...r, nilai } : r)));
   }
 
-  async function simpan() {
-    if (!judul.trim()) {
-      Swal.fire("Error", "Isi Judul Penilaian", "error");
-      return;
-    }
-    Swal.fire({ title: "Menyimpan...", didOpen: () => Swal.showLoading() });
+  async function ambilLeger(kelas: string, mapel: string, tampilkanPesan: boolean) {
+    setLoadingLeger(true);
     try {
-      await simpanNilai(judul.trim(), nMapel, nKelas, curUser!.nama, inputRows);
-      Swal.fire("Info", "Nilai Tersimpan!", "success");
-    } catch (err) {
-      Swal.fire("Gagal", (err as Error).message, "error");
+      const res = await getLegerDinamis(kelas, mapel);
+      if (res.error || res.headers.length === 0) {
+        if (tampilkanPesan) {
+          Swal.fire(res.error ? "Info" : "Kosong", res.error || "Belum ada data nilai.", "info");
+        }
+        setShowLeger(false);
+        return;
+      }
+      setHeaders(res.headers);
+      setLegerData(res.data);
+      setLegerKelas(kelas);
+      setLegerMapel(mapel);
+      setShowLeger(true);
+    } finally {
+      setLoadingLeger(false);
     }
   }
 
@@ -66,41 +77,121 @@ export default function Nilai() {
       Swal.fire("Peringatan", "Pilih Kelas dan Mapel dulu!", "warning");
       return;
     }
-    setLoadingLeger(true);
+    await ambilLeger(lKelas, lMapel, true);
+  }
+
+  async function simpan() {
+    const judulBaru = judul.trim();
+    if (!nMapel || !nKelas) {
+      Swal.fire("Error", "Pilih Mapel dan Kelas dulu", "error");
+      return;
+    }
+    if (!judulBaru) {
+      Swal.fire("Error", "Isi Judul Penilaian", "error");
+      return;
+    }
+    if (!inputRows.some((r) => r.nilai !== "")) {
+      Swal.fire("Error", "Isi minimal satu nilai siswa", "error");
+      return;
+    }
+
+    const ganti = judulLama !== null && judulBaru !== judulLama;
+
+    Swal.fire({ title: "Menyimpan...", didOpen: () => Swal.showLoading() });
     try {
-      const res = await getLegerDinamis(lKelas, lMapel);
-      if (res.error) {
-        Swal.fire("Info", res.error, "info");
-        setShowLeger(false);
-        return;
+      if (ganti) {
+        const sudahAda = await getNilaiJudul(nKelas, nMapel, judulBaru);
+        if (Object.keys(sudahAda).length > 0) {
+          Swal.fire("Judul sudah dipakai", `Penilaian "${judulBaru}" sudah ada. Pakai judul lain.`, "error");
+          return;
+        }
       }
-      if (res.headers.length === 0) {
-        Swal.fire("Kosong", "Belum ada data nilai.", "info");
-        setShowLeger(false);
-        return;
+
+      await simpanNilai(judulBaru, nMapel, nKelas, curUser!.nama, inputRows);
+      if (ganti) await hapusPenilaian(nKelas, nMapel, judulLama!);
+
+      Swal.fire("Info", judulLama ? "Perubahan tersimpan!" : "Nilai Tersimpan!", "success");
+      setJudulLama(null);
+      setJudul(judulBaru);
+
+      if (showLeger && legerKelas === nKelas && legerMapel === nMapel) {
+        await ambilLeger(legerKelas, legerMapel, false);
       }
-      setHeaders(res.headers);
-      setLegerData(res.data);
-      setShowLeger(true);
-    } finally {
-      setLoadingLeger(false);
+    } catch (err) {
+      Swal.fire("Gagal", (err as Error).message, "error");
+    }
+  }
+
+  async function mulaiEdit(judulTarget: string) {
+    Swal.fire({ title: "Memuat nilai...", didOpen: () => Swal.showLoading() });
+    try {
+      const [siswa, nilaiLama] = await Promise.all([
+        getSiswaByKelas(legerKelas),
+        getNilaiJudul(legerKelas, legerMapel, judulTarget),
+      ]);
+      setNMapel(legerMapel);
+      setNKelas(legerKelas);
+      setJudul(judulTarget);
+      setJudulLama(judulTarget);
+      setInputRows(siswa.map((s) => ({ nama: s.nama, nilai: nilaiLama[s.nama] ?? "" })));
+      Swal.close();
+      kartuInputRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    } catch (err) {
+      Swal.fire("Gagal", (err as Error).message, "error");
+    }
+  }
+
+  function batalEdit() {
+    setJudulLama(null);
+    setJudul("");
+    setInputRows([]);
+  }
+
+  async function hapusJudul(judulTarget: string) {
+    const hasil = await Swal.fire({
+      title: `Hapus penilaian "${judulTarget}"?`,
+      text: `Semua nilai siswa untuk ${judulTarget} di kelas ${legerKelas} (${legerMapel}) akan dihapus permanen.`,
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonText: "Ya, hapus",
+      cancelButtonText: "Batal",
+    });
+    if (!hasil.isConfirmed) return;
+
+    Swal.fire({ title: "Menghapus...", didOpen: () => Swal.showLoading() });
+    try {
+      await hapusPenilaian(legerKelas, legerMapel, judulTarget);
+      if (judulLama === judulTarget) batalEdit();
+      await ambilLeger(legerKelas, legerMapel, false);
+      Swal.fire("Terhapus", `Penilaian "${judulTarget}" dihapus.`, "success");
+    } catch (err) {
+      Swal.fire("Gagal", (err as Error).message, "error");
     }
   }
 
   return (
     <div>
-      <div className="card-u">
+      <div className="card-u" ref={kartuInputRef}>
         <div className="card-h">
-          <i className="fas fa-pen-nib"></i> Input Nilai
+          <i className="fas fa-pen-nib"></i> {judulLama ? "Edit Penilaian" : "Input Nilai"}
         </div>
         <div className="card-b">
+          {judulLama && (
+            <div className="alert alert-warning d-flex justify-content-between align-items-center small">
+              <span>
+                <i className="fas fa-pen me-1"></i> Mengedit <b>{judulLama}</b> ({nKelas} - {nMapel}).
+                Judul boleh diganti.
+              </span>
+              <button onClick={batalEdit} className="btn btn-sm btn-outline-secondary">Batal</button>
+            </div>
+          )}
           <div className="alert alert-light border small text-primary mb-3">
             <i className="fas fa-info-circle me-1"></i> Masukkan Judul (Contoh: UH 1, Tugas).
           </div>
           <div className="row g-2 mb-3">
             <div className="col-6 col-md-3">
               <label className="small fw-bold">Mapel</label>
-              <select className="form-select" value={nMapel} onChange={(e) => setNMapel(e.target.value)}>
+              <select className="form-select" value={nMapel} disabled={judulLama !== null} onChange={(e) => setNMapel(e.target.value)}>
                 <option value="">Pilih...</option>
                 {mapelList.map((m) => (
                   <option key={m.id} value={m.nama}>{m.nama}</option>
@@ -109,7 +200,7 @@ export default function Nilai() {
             </div>
             <div className="col-6 col-md-3">
               <label className="small fw-bold">Kelas</label>
-              <select className="form-select" value={nKelas} onChange={(e) => setNKelas(e.target.value)}>
+              <select className="form-select" value={nKelas} disabled={judulLama !== null} onChange={(e) => setNKelas(e.target.value)}>
                 <option value="">Pilih...</option>
                 {kelasList.map((k) => (
                   <option key={k.id} value={k.nama}>{k.nama}</option>
@@ -122,7 +213,7 @@ export default function Nilai() {
             </div>
             <div className="col-12 col-md-2">
               <label className="small fw-bold d-block">&nbsp;</label>
-              <button onClick={muatSiswa} className="btn btn-primary w-100">Muat</button>
+              <button onClick={muatSiswa} disabled={judulLama !== null} className="btn btn-primary w-100">Muat</button>
             </div>
           </div>
 
@@ -148,7 +239,7 @@ export default function Nilai() {
           </div>
 
           <button onClick={simpan} className="btn btn-success w-100 mt-3 fw-bold">
-            SIMPAN NILAI
+            {judulLama ? "SIMPAN PERUBAHAN" : "SIMPAN NILAI"}
           </button>
         </div>
       </div>
@@ -219,6 +310,25 @@ export default function Nilai() {
                   ))}
                 </tbody>
               </table>
+            </div>
+          )}
+
+          {showLeger && (
+            <div className="mt-3 no-print">
+              <h6 className="fw-bold small mb-2">Kelola Penilaian</h6>
+              <div className="d-flex flex-wrap gap-2">
+                {headers.map((h) => (
+                  <div key={h} className="border rounded px-2 py-1 bg-white small d-flex align-items-center gap-2">
+                    <b>{h}</b>
+                    <button onClick={() => mulaiEdit(h)} title="Edit nilai" className="btn btn-sm btn-outline-primary py-0">
+                      <i className="fas fa-pen"></i>
+                    </button>
+                    <button onClick={() => hapusJudul(h)} title="Hapus penilaian" className="btn btn-sm btn-outline-danger py-0">
+                      <i className="fas fa-trash"></i>
+                    </button>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
 

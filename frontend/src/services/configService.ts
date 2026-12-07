@@ -7,6 +7,8 @@ const DEFAULT_CONFIG: ConfigData = {
   linkSpreadsheet: "",
   jamTepatWaktu: "07:15",
   jamBatasAlpa: "08:00",
+  jamTepatWaktuSiang: "12:45",
+  jamBatasAlpaSiang: "13:30",
 };
 
 export async function getConfig(): Promise<ConfigData> {

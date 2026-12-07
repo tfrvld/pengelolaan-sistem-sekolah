@@ -22,9 +22,12 @@ export interface UserAkun {
   wajibGantiPassword?: boolean;
 }
 
+export type Shift = "Pagi" | "Siang";
+
 export interface KelasDoc {
   id: string;
   nama: string;
+  shift: Shift;
 }
 
 export interface MapelDoc {
@@ -37,6 +40,8 @@ export interface ConfigData {
   linkSpreadsheet: string;
   jamTepatWaktu: string;
   jamBatasAlpa: string;
+  jamTepatWaktuSiang: string;
+  jamBatasAlpaSiang: string;
 }
 
 export interface SiswaDoc {
@@ -52,6 +57,7 @@ export type StatusAbsenMasuk = "Tepat Waktu" | "Terlambat" | "Tidak Hadir" | "Be
 export interface AbsenMasukRekap {
   nama: string;
   kelas: string;
+  shift: Shift;
   jam: string;
   status: StatusAbsenMasuk;
 }

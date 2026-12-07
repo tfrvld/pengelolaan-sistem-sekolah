@@ -8,6 +8,10 @@ import {
   getSiswaBarcode,
   getSiswaByKelas,
   updateNomorOrtu,
+  cariSiswaTanpaKelas,
+  hapusSiswaTanpaKelas,
+  updateSiswa,
+  hapusSiswa,
 } from "../../services/siswaService";
 import { useNamaSekolah } from "../../hooks/useNamaSekolah";
 import type { KelasDoc, SiswaDoc } from "../../types";
@@ -21,6 +25,9 @@ export default function DataSiswa() {
 
   const [targetKelasCetak, setTargetKelasCetak] = useState("");
   const [kartuList, setKartuList] = useState<SiswaDoc[]>([]);
+
+  const [kelolaKelas, setKelolaKelas] = useState("");
+  const [kelolaList, setKelolaList] = useState<SiswaDoc[]>([]);
 
   const [targetKelasNomor, setTargetKelasNomor] = useState("");
   const [siswaNomorList, setSiswaNomorList] = useState<SiswaDoc[]>([]);
@@ -76,6 +83,123 @@ export default function DataSiswa() {
       return;
     }
     setKartuList(list);
+  }
+
+  function escapeHtml(teks: string): string {
+    return teks
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  async function handleMuatKelola(kelas = kelolaKelas) {
+    if (!kelas) {
+      Swal.fire("Info", "Pilih kelas dulu", "info");
+      return;
+    }
+    Swal.fire({ title: "Memuat...", didOpen: () => Swal.showLoading() });
+    setKelolaList(await getSiswaByKelas(kelas));
+    Swal.close();
+  }
+
+  async function handleEditSiswa(s: SiswaDoc) {
+    const opsiKelas = kelasList
+      .map(
+        (k) =>
+          `<option value="${escapeHtml(k.nama)}" ${k.nama === s.kelas ? "selected" : ""}>${escapeHtml(k.nama)}</option>`
+      )
+      .join("");
+
+    const hasil = await Swal.fire({
+      title: "Edit Siswa",
+      html: `
+        <div class="text-start">
+          <label class="small fw-bold">Nama</label>
+          <input id="swal-nama" class="form-control mb-3" value="${escapeHtml(s.nama)}">
+          <label class="small fw-bold">Kelas</label>
+          <select id="swal-kelas" class="form-select">${opsiKelas}</select>
+          <div class="small text-muted mt-2">
+            Kalau nama diubah, riwayat absensi, nilai, dan absen masuknya ikut diperbarui.
+            Kalau pindah kelas, riwayat lama tetap tercatat di kelas sebelumnya.
+          </div>
+        </div>`,
+      showCancelButton: true,
+      confirmButtonText: "Simpan",
+      cancelButtonText: "Batal",
+      focusConfirm: false,
+      showLoaderOnConfirm: true,
+      preConfirm: async () => {
+        const nama = (document.getElementById("swal-nama") as HTMLInputElement).value;
+        const kelas = (document.getElementById("swal-kelas") as HTMLSelectElement).value;
+        try {
+          await updateSiswa(s.id, { nama: s.nama, kelas: s.kelas }, { nama, kelas });
+          return true;
+        } catch (err) {
+          Swal.showValidationMessage((err as Error).message);
+          return false;
+        }
+      },
+    });
+
+    if (hasil.isConfirmed) {
+      setKelolaList(await getSiswaByKelas(kelolaKelas));
+      Swal.fire({ toast: true, position: "top-end", icon: "success", title: "Siswa diperbarui", showConfirmButton: false, timer: 1500 });
+    }
+  }
+
+  async function handleHapusSiswa(s: SiswaDoc) {
+    const hasil = await Swal.fire({
+      title: `Hapus ${s.nama}?`,
+      html: `<div class="small">Riwayat <b>absensi, nilai, dan absen masuk</b> siswa ini juga ikut dihapus permanen.</div>`,
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonText: "Ya, hapus",
+      cancelButtonText: "Batal",
+    });
+    if (!hasil.isConfirmed) return;
+
+    Swal.fire({ title: "Menghapus...", didOpen: () => Swal.showLoading() });
+    try {
+      await hapusSiswa(s.id, s.kelas, s.nama);
+      setKelolaList(await getSiswaByKelas(kelolaKelas));
+      Swal.fire({ toast: true, position: "top-end", icon: "success", title: "Siswa dihapus", showConfirmButton: false, timer: 1500 });
+    } catch (err) {
+      Swal.fire("Gagal", (err as Error).message, "error");
+    }
+  }
+
+  async function handleBersihkanYatim() {
+    Swal.fire({ title: "Memeriksa data...", didOpen: () => Swal.showLoading() });
+    const { perKelas, total } = await cariSiswaTanpaKelas();
+    Swal.close();
+
+    if (total === 0) {
+      Swal.fire("Bersih", "Tidak ada siswa tanpa kelas.", "success");
+      return;
+    }
+
+    const rincian = Object.entries(perKelas)
+      .map(([k, n]) => `<li>${k}: <b>${n}</b> siswa</li>`)
+      .join("");
+
+    const hasil = await Swal.fire({
+      title: `${total} siswa tanpa kelas`,
+      html: `<div class="text-start small">Kelasnya sudah tidak ada di Pengaturan:<ul>${rincian}</ul>Siswa ini beserta catatan absen masuknya akan <b>dihapus permanen</b>.</div>`,
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonText: "Hapus semua",
+      cancelButtonText: "Batal",
+    });
+    if (!hasil.isConfirmed) return;
+
+    Swal.fire({ title: "Menghapus...", didOpen: () => Swal.showLoading() });
+    try {
+      const n = await hapusSiswaTanpaKelas();
+      Swal.fire("Selesai", `${n} siswa dihapus.`, "success");
+    } catch (err) {
+      Swal.fire("Gagal", (err as Error).message, "error");
+    }
   }
 
   async function handleMuatNomor() {
@@ -209,6 +333,89 @@ export default function DataSiswa() {
               <i className="fas fa-print me-1"></i> Cetak Kartu
             </button>
           )}
+        </div>
+      </div>
+
+      <div className="card-u">
+        <div className="card-h">
+          <i className="fas fa-user-edit text-primary"></i> Kelola Siswa
+        </div>
+        <div className="card-b">
+          <div className="row g-2 mb-3">
+            <div className="col-8">
+              <select
+                className="form-select"
+                value={kelolaKelas}
+                onChange={(e) => setKelolaKelas(e.target.value)}
+              >
+                <option value="">Pilih Kelas...</option>
+                {kelasList.map((k) => (
+                  <option key={k.id} value={k.nama}>
+                    {k.nama}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="col-4">
+              <button onClick={() => handleMuatKelola()} className="btn btn-primary w-100">
+                Muat Siswa
+              </button>
+            </div>
+          </div>
+
+          {kelolaList.length > 0 && (
+            <>
+              <div className="small text-muted mb-2">{kelolaList.length} siswa</div>
+              <div className="table-responsive border rounded bg-white" style={{ maxHeight: 450 }}>
+                <table className="table table-hover table-sm mb-0 align-middle">
+                  <thead className="table-light sticky-top">
+                    <tr>
+                      <th>Nama Siswa</th>
+                      <th style={{ width: 110 }}></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {kelolaList.map((s) => (
+                      <tr key={s.id}>
+                        <td className="fw-bold text-dark">{s.nama}</td>
+                        <td className="text-end">
+                          <button
+                            onClick={() => handleEditSiswa(s)}
+                            title="Edit"
+                            className="btn btn-sm btn-outline-primary me-1"
+                          >
+                            <i className="fas fa-pen"></i>
+                          </button>
+                          <button
+                            onClick={() => handleHapusSiswa(s)}
+                            title="Hapus"
+                            className="btn btn-sm btn-outline-danger"
+                          >
+                            <i className="fas fa-trash"></i>
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+
+      <div className="card-u">
+        <div className="card-h">
+          <i className="fas fa-broom text-danger"></i> Pembersihan Data
+        </div>
+        <div className="card-b">
+          <div className="alert alert-light border small mb-3">
+            Hapus siswa yang kelasnya sudah dihapus dari Pengaturan. Siswa seperti ini
+            masih terhitung di rekap dan masih bisa menerima notifikasi WhatsApp.
+          </div>
+          <button onClick={handleBersihkanYatim} className="btn btn-outline-danger w-100">
+            <i className="fas fa-search me-1"></i> Cari &amp; Hapus Siswa Tanpa Kelas
+          </button>
         </div>
       </div>
 
