@@ -33,7 +33,7 @@ export default function Nilai() {
 
   useEffect(() => {
     getKelas().then((items) => setKelasList(curUser?.role === "Guru" ? items.filter(k => (curUser.kelasAmpuan || []).includes(k.nama)) : items));
-    getMapel().then((items) => setMapelList(curUser?.role === "Guru" && curUser.mapelAmpuan ? items.filter(m => m.nama === curUser.mapelAmpuan) : items));
+    getMapel().then((items) => setMapelList(curUser?.role === "Guru" ? items.filter(m => curUser.mapelAmpuan.includes(m.nama)) : items));
   }, []);
 
   async function muatSiswa() {
@@ -86,7 +86,7 @@ export default function Nilai() {
       Swal.fire("Error", "Pilih Mapel dan Kelas dulu", "error");
       return;
     }
-    if (curUser?.role === "Guru" && (!(curUser.kelasAmpuan || []).includes(nKelas) || curUser.mapelAmpuan !== nMapel)) {
+    if (curUser?.role === "Guru" && (!(curUser.kelasAmpuan || []).includes(nKelas) || !curUser.mapelAmpuan.includes(nMapel))) {
       Swal.fire("Tidak diizinkan", "Anda hanya dapat memberi nilai pada kelas dan mapel yang ditugaskan.", "error");
       return;
     }

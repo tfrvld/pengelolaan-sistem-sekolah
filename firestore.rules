@@ -25,7 +25,8 @@ service cloud.firestore {
       return isSignedIn() && (isAdmin() ||
         (myProfile().role == 'Guru' && myProfile().status == 'Aktif' &&
          data.kelas in myProfile().kelasAmpuan &&
-         (myProfile().mapelAmpuan == '' || myProfile().mapelAmpuan == data.mapel)));
+         ((myProfile().mapelAmpuan is list && data.mapel in myProfile().mapelAmpuan) ||
+          (myProfile().mapelAmpuan is string && myProfile().mapelAmpuan == data.mapel))));
     }
 
     match /users/{userId} {

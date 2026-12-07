@@ -23,7 +23,9 @@ export async function ambilProfilUser(uid: string): Promise<UserAkun | null> {
     id: snap.id,
     nama: data.nama,
     role: data.role,
-    mapelAmpuan: data.mapelAmpuan || "",
+    mapelAmpuan: Array.isArray(data.mapelAmpuan)
+      ? data.mapelAmpuan
+      : data.mapelAmpuan ? [data.mapelAmpuan] : [],
     kelasAmpuan: data.kelasAmpuan || [],
     status: data.status,
     uid: data.uid,

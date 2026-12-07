@@ -18,7 +18,7 @@ export interface UserAkun {
   id: string;
   nama: string;
   role: Role;
-  mapelAmpuan: string;
+  mapelAmpuan: string[];
   kelasAmpuan?: string[];
   status: "Aktif" | "Nonaktif";
   uid?: string;

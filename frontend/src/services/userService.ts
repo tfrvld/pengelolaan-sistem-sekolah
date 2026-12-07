@@ -10,7 +10,9 @@ export async function getUsersAktif(): Promise<UserAkun[]> {
     id: d.id,
     nama: d.data().nama,
     role: d.data().role,
-    mapelAmpuan: d.data().mapelAmpuan || "",
+    mapelAmpuan: Array.isArray(d.data().mapelAmpuan)
+      ? d.data().mapelAmpuan
+      : d.data().mapelAmpuan ? [d.data().mapelAmpuan] : [],
     status: d.data().status,
     uid: d.data().uid || d.id,
     email: d.data().email || "",
@@ -18,7 +20,7 @@ export async function getUsersAktif(): Promise<UserAkun[]> {
   }));
 }
 
-export async function tambahGuru(nama: string, emailInput: string, mapelAmpuan: string, kelasAmpuan: string[]): Promise<void> {
+export async function tambahGuru(nama: string, emailInput: string, mapelAmpuan: string[], kelasAmpuan: string[]): Promise<void> {
   const email = emailInput.trim().toLowerCase();
   const { uid } = await buatAkunGuruBaru(email);
   await setDoc(doc(db, "users", uid), {
@@ -35,7 +37,7 @@ export async function tambahGuru(nama: string, emailInput: string, mapelAmpuan: 
   await catatAudit("akun_guru_dibuat", { targetUid: uid, targetNama: nama, email });
 }
 
-export async function perbaruiGuru(id: string, data: { mapelAmpuan: string; kelasAmpuan: string[]; status: "Aktif" | "Nonaktif" }): Promise<void> {
+export async function perbaruiGuru(id: string, data: { mapelAmpuan: string[]; kelasAmpuan: string[]; status: "Aktif" | "Nonaktif" }): Promise<void> {
   await updateDoc(doc(db, "users", id), data);
   await catatAudit("akun_guru_diperbarui", { targetUid: id, ...data });
 }
