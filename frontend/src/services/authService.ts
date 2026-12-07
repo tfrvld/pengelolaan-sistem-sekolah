@@ -3,12 +3,13 @@ import {
   onAuthStateChanged,
   signInWithEmailAndPassword,
   signOut,
+  sendPasswordResetEmail,
   updatePassword,
   type User,
 } from "firebase/auth";
 import { doc, getDoc, updateDoc } from "firebase/firestore";
 import { auth, db, secondaryAuth } from "../firebase";
-import { buatEmailDariNama } from "../utils/emailSintetis";
+import { buatEmailDariNama, slugDariNama } from "../utils/emailSintetis";
 import type { UserAkun } from "../types";
 
 export const PASSWORD_DEFAULT = "sekolah123";
@@ -23,6 +24,7 @@ export async function ambilProfilUser(uid: string): Promise<UserAkun | null> {
     nama: data.nama,
     role: data.role,
     mapelAmpuan: data.mapelAmpuan || "",
+    kelasAmpuan: data.kelasAmpuan || [],
     status: data.status,
     uid: data.uid,
     email: data.email,
@@ -30,8 +32,12 @@ export async function ambilProfilUser(uid: string): Promise<UserAkun | null> {
   };
 }
 
-export async function login(nama: string, password: string): Promise<UserAkun> {
-  const email = buatEmailDariNama(nama);
+export async function login(identifier: string, password: string): Promise<UserAkun> {
+  let email = identifier.trim().toLowerCase();
+  if (!email.includes("@")) {
+    const alias = await getDoc(doc(db, "loginAliases", slugDariNama(identifier.trim())));
+    email = String(alias.data()?.email || buatEmailDariNama(identifier.trim())).toLowerCase();
+  }
   const cred = await signInWithEmailAndPassword(auth, email, password);
 
   const profil = await ambilProfilUser(cred.user.uid);
@@ -39,7 +45,15 @@ export async function login(nama: string, password: string): Promise<UserAkun> {
     await signOut(auth);
     throw new Error("Akun ditemukan tapi data profil tidak ada di database. Hubungi Admin.");
   }
+  if (profil.status !== "Aktif") {
+    await signOut(auth);
+    throw new Error("Akun ini dinonaktifkan. Hubungi Admin.");
+  }
   return profil;
+}
+
+export async function kirimResetPassword(email: string): Promise<void> {
+  await sendPasswordResetEmail(auth, email);
 }
 
 export async function logout(): Promise<void> {
@@ -63,8 +77,8 @@ export async function gantiPasswordWajib(userId: string, passwordBaru: string): 
  * Pakai instance Firebase kedua (secondaryAuth) supaya sesi login Admin
  * yang sedang aktif di instance utama tidak ikut ke-switch ke akun baru ini.
  */
-export async function buatAkunGuruBaru(nama: string): Promise<{ uid: string; email: string }> {
-  const email = buatEmailDariNama(nama);
+export async function buatAkunGuruBaru(emailInput: string): Promise<{ uid: string; email: string }> {
+  const email = emailInput.trim().toLowerCase();
   const cred = await createUserWithEmailAndPassword(secondaryAuth, email, PASSWORD_DEFAULT);
   const uid = cred.user.uid;
   await signOut(secondaryAuth);

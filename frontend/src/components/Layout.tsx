@@ -12,6 +12,9 @@ import Wali from "../pages/Wali";
 import ModulAjar from "../pages/ModulAjar";
 import DataSiswa from "../pages/admin/DataSiswa";
 import Pengaturan from "../pages/admin/Pengaturan";
+import AuditLog from "../pages/admin/AuditLog";
+import AkunGuru from "../pages/admin/AkunGuru";
+import KelasMapel from "../pages/admin/KelasMapel";
 
 const PAGES: Record<ViewId, () => React.JSX.Element> = {
   home: Dashboard,
@@ -23,6 +26,9 @@ const PAGES: Record<ViewId, () => React.JSX.Element> = {
   rpp: ModulAjar,
   siswa: DataSiswa,
   admin: Pengaturan,
+  audit: AuditLog,
+  "akun-guru": AkunGuru,
+  "kelas-mapel": KelasMapel,
 };
 
 const PAGE_TITLES: Record<ViewId, string> = {
@@ -35,6 +41,9 @@ const PAGE_TITLES: Record<ViewId, string> = {
   rpp: "Modul Ajar",
   siswa: "Data Siswa",
   admin: "Pengaturan",
+  audit: "Audit Log",
+  "akun-guru": "Akun Guru",
+  "kelas-mapel": "Kelas & Mapel",
 };
 
 export default function Layout() {

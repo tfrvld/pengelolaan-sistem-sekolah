@@ -1,5 +1,5 @@
-import { collection, getDocs, query, where, writeBatch, doc } from "firebase/firestore";
-import { db } from "../firebase";
+import { collection, getDocs, query, where, writeBatch, doc, addDoc, serverTimestamp } from "firebase/firestore";
+import { auth, db } from "../firebase";
 import { getSiswaByKelas } from "./siswaService";
 import type { LegerDinamisResult, LegerRow, NilaiInputRow } from "../types";
 
@@ -40,6 +40,10 @@ export async function simpanNilai(
     });
   });
   await batch.commit();
+  if (auth.currentUser) await addDoc(collection(db, "auditLogs"), {
+    aksi: "nilai_disimpan", actorUid: auth.currentUser.uid, actorEmail: auth.currentUser.email || "",
+    waktu: serverTimestamp(), detail: { kelas, mapel, judulPenilaian: judul, jumlahSiswa: terisi.length },
+  });
 }
 
 export async function getLegerDinamis(kelas: string, mapel: string): Promise<LegerDinamisResult> {
@@ -108,5 +112,9 @@ export async function hapusPenilaian(kelas: string, mapel: string, judul: string
     snap.docs.slice(i, i + UKURAN_BATCH).forEach((d) => batch.delete(d.ref));
     await batch.commit();
   }
+  if (auth.currentUser) await addDoc(collection(db, "auditLogs"), {
+    aksi: "penilaian_dihapus", actorUid: auth.currentUser.uid, actorEmail: auth.currentUser.email || "",
+    waktu: serverTimestamp(), detail: { kelas, mapel, judulPenilaian: judul, jumlahNilai: snap.docs.length },
+  });
   return snap.docs.length;
 }

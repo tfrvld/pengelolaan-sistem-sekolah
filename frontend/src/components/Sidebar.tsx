@@ -17,6 +17,9 @@ const MENU_ITEMS: MenuItem[] = [
   { id: "rpp", label: "Modul Ajar", icon: "fa-robot", visibleFor: "Guru" },
   { id: "siswa", label: "Data Siswa", icon: "fa-users", visibleFor: "Admin" },
   { id: "admin", label: "Pengaturan", icon: "fa-sliders-h", visibleFor: "Admin" },
+  { id: "akun-guru", label: "Akun Guru", icon: "fa-user-cog", visibleFor: "Admin" },
+  { id: "kelas-mapel", label: "Kelas & Mapel", icon: "fa-chalkboard-teacher", visibleFor: "Admin" },
+  { id: "audit", label: "Audit Log", icon: "fa-clipboard-list", visibleFor: "Admin" },
 ];
 
 interface SidebarProps {

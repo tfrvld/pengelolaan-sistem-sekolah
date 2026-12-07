@@ -9,13 +9,17 @@ export type ViewId =
   | "wali"
   | "rpp"
   | "siswa"
-  | "admin";
+  | "admin"
+  | "audit"
+  | "akun-guru"
+  | "kelas-mapel";
 
 export interface UserAkun {
   id: string;
   nama: string;
   role: Role;
   mapelAmpuan: string;
+  kelasAmpuan?: string[];
   status: "Aktif" | "Nonaktif";
   uid?: string;
   email?: string;

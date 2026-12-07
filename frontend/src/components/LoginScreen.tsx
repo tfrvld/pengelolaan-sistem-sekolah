@@ -9,7 +9,7 @@ function pesanError(err: unknown): string {
       case "auth/invalid-credential":
       case "auth/wrong-password":
       case "auth/user-not-found":
-        return "Nama atau password salah.";
+        return "Email/nama atau password salah.";
       case "auth/too-many-requests":
         return "Terlalu banyak percobaan gagal. Coba lagi beberapa saat lagi.";
       case "auth/network-request-failed":
@@ -24,17 +24,17 @@ function pesanError(err: unknown): string {
 }
 
 export default function LoginScreen() {
-  const [nama, setNama] = useState("");
+  const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const { login } = useAuth();
 
   async function handleLogin() {
-    if (!nama.trim() || !password) {
+    if (!identifier.trim() || !password) {
       Swal.fire(
         "Lengkapi Data",
-        "Isi nama dan password terlebih dahulu.",
+        "Isi email atau nama dan password terlebih dahulu.",
         "warning",
       );
       return;
@@ -42,7 +42,7 @@ export default function LoginScreen() {
 
     setLoading(true);
     try {
-      await login(nama.trim(), password);
+      await login(identifier.trim(), password);
     } catch (err) {
       Swal.fire("Gagal Masuk", pesanError(err), "error");
     } finally {
@@ -64,10 +64,10 @@ export default function LoginScreen() {
 
         <input
           className="form-control mb-3 text-center rounded-pill"
-          placeholder="Nama"
-          value={nama}
+          placeholder="Email atau nama"
+          value={identifier}
           disabled={loading}
-          onChange={(e) => setNama(e.target.value)}
+          onChange={(e) => setIdentifier(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && handleLogin()}
           autoFocus
         />
