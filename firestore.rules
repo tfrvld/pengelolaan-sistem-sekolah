@@ -24,7 +24,7 @@ service cloud.firestore {
     function canGrade(data) {
       return isSignedIn() && (isAdmin() ||
         (myProfile().role == 'Guru' && myProfile().status == 'Aktif' &&
-         data.kelas in myProfile().kelasAmpuan &&
+         myProfile().kelasAmpuan is list && data.kelas in myProfile().kelasAmpuan &&
          ((myProfile().mapelAmpuan is list && data.mapel in myProfile().mapelAmpuan) ||
           (myProfile().mapelAmpuan is string && myProfile().mapelAmpuan == data.mapel))));
     }

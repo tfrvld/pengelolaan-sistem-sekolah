@@ -31,10 +31,29 @@ export default function Nilai() {
   const [legerMapel, setLegerMapel] = useState("");
   const [loadingLeger, setLoadingLeger] = useState(false);
 
+  const [loadedKelas, setLoadedKelas] = useState("");
+  const [dataReady, setDataReady] = useState(false);
+
+  const guruKelasAmpuan = curUser?.kelasAmpuan || [];
+  const guruMapelAmpuan = Array.isArray(curUser?.mapelAmpuan) ? curUser.mapelAmpuan : [];
+  const belumDiaturAmpuan =
+    dataReady && curUser?.role === "Guru" && (kelasList.length === 0 || mapelList.length === 0);
+
   useEffect(() => {
-    getKelas().then((items) => setKelasList(curUser?.role === "Guru" ? items.filter(k => (curUser.kelasAmpuan || []).includes(k.nama)) : items));
-    getMapel().then((items) => setMapelList(curUser?.role === "Guru" ? items.filter(m => curUser.mapelAmpuan.includes(m.nama)) : items));
-  }, []);
+    let aktif = true;
+    const isGuru = curUser?.role === "Guru";
+    const allowedKelas = curUser?.kelasAmpuan || [];
+    const allowedMapel = Array.isArray(curUser?.mapelAmpuan) ? curUser.mapelAmpuan : [];
+    Promise.all([getKelas(), getMapel()]).then(([kelasItems, mapelItems]) => {
+      if (!aktif) return;
+      setKelasList(isGuru ? kelasItems.filter((k) => allowedKelas.includes(k.nama)) : kelasItems);
+      setMapelList(isGuru ? mapelItems.filter((m) => allowedMapel.includes(m.nama)) : mapelItems);
+      setDataReady(true);
+    });
+    return () => {
+      aktif = false;
+    };
+  }, [curUser?.role, curUser?.kelasAmpuan, curUser?.mapelAmpuan]);
 
   async function muatSiswa() {
     if (!nKelas) {
@@ -42,9 +61,20 @@ export default function Nilai() {
       return;
     }
     Swal.fire({ title: "Memuat...", didOpen: () => Swal.showLoading() });
-    const siswa = await getSiswaByKelas(nKelas);
-    Swal.close();
-    setInputRows(siswa.map((s) => ({ nama: s.nama, nilai: "" })));
+    try {
+      const siswa = await getSiswaByKelas(nKelas);
+      Swal.close();
+      if (siswa.length === 0) {
+        setInputRows([]);
+        setLoadedKelas("");
+        Swal.fire("Kosong", `Belum ada data siswa di kelas ${nKelas}.`, "info");
+        return;
+      }
+      setInputRows(siswa.map((s) => ({ nama: s.nama, nilai: "" })));
+      setLoadedKelas(nKelas);
+    } catch (err) {
+      Swal.fire("Gagal", (err as Error).message, "error");
+    }
   }
 
   function ubahNilai(nama: string, nilai: string) {
@@ -86,7 +116,7 @@ export default function Nilai() {
       Swal.fire("Error", "Pilih Mapel dan Kelas dulu", "error");
       return;
     }
-    if (curUser?.role === "Guru" && (!(curUser.kelasAmpuan || []).includes(nKelas) || !curUser.mapelAmpuan.includes(nMapel))) {
+    if (curUser?.role === "Guru" && (!guruKelasAmpuan.includes(nKelas) || !guruMapelAmpuan.includes(nMapel))) {
       Swal.fire("Tidak diizinkan", "Anda hanya dapat memberi nilai pada kelas dan mapel yang ditugaskan.", "error");
       return;
     }
@@ -94,8 +124,21 @@ export default function Nilai() {
       Swal.fire("Error", "Isi Judul Penilaian", "error");
       return;
     }
-    if (!inputRows.some((r) => r.nilai !== "")) {
+    if (inputRows.length === 0 || loadedKelas !== nKelas) {
+      Swal.fire("Error", "Klik tombol Muat terlebih dahulu untuk memuat daftar siswa kelas ini.", "error");
+      return;
+    }
+    const terisi = inputRows.filter((r) => r.nilai.trim() !== "");
+    if (terisi.length === 0) {
       Swal.fire("Error", "Isi minimal satu nilai siswa", "error");
+      return;
+    }
+    const nilaiInvalid = terisi.find((r) => {
+      const n = Number(r.nilai.trim().replace(",", "."));
+      return !Number.isFinite(n) || n < 0 || n > 100;
+    });
+    if (nilaiInvalid) {
+      Swal.fire("Nilai tidak valid", `Nilai untuk ${nilaiInvalid.nama} harus antara 0 sampai 100.`, "error");
       return;
     }
 
@@ -137,6 +180,7 @@ export default function Nilai() {
       setNKelas(legerKelas);
       setJudul(judulTarget);
       setJudulLama(judulTarget);
+      setLoadedKelas(legerKelas);
       setInputRows(siswa.map((s) => ({ nama: s.nama, nilai: nilaiLama[s.nama] ?? "" })));
       Swal.close();
       kartuInputRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -148,6 +192,7 @@ export default function Nilai() {
   function batalEdit() {
     setJudulLama(null);
     setJudul("");
+    setLoadedKelas("");
     setInputRows([]);
   }
 
@@ -189,6 +234,20 @@ export default function Nilai() {
               <button onClick={batalEdit} className="btn btn-sm btn-outline-secondary">Batal</button>
             </div>
           )}
+          {belumDiaturAmpuan && (
+            <div className="alert alert-danger small mb-3" role="alert">
+              <i className="fas fa-exclamation-triangle me-1"></i>{" "}
+              Akun Anda belum memiliki penugasan{" "}
+              <b>
+                {kelasList.length === 0 && mapelList.length === 0
+                  ? "kelas dan mapel ampuan"
+                  : kelasList.length === 0
+                    ? "kelas ampuan"
+                    : "mapel ampuan"}
+              </b>
+              . Hubungi Admin melalui menu <b>Akun Guru</b> untuk mengatur kelas/mapel ampuan agar Anda bisa menginput nilai.
+            </div>
+          )}
           <div className="alert alert-light border small text-primary mb-3">
             <i className="fas fa-info-circle me-1"></i> Masukkan Judul (Contoh: UH 1, Tugas).
           </div>
@@ -204,7 +263,16 @@ export default function Nilai() {
             </div>
             <div className="col-6 col-md-3">
               <label className="small fw-bold">Kelas</label>
-              <select className="form-select" value={nKelas} disabled={judulLama !== null} onChange={(e) => setNKelas(e.target.value)}>
+              <select
+                className="form-select"
+                value={nKelas}
+                disabled={judulLama !== null}
+                onChange={(e) => {
+                  setNKelas(e.target.value);
+                  setInputRows([]);
+                  setLoadedKelas("");
+                }}
+              >
                 <option value="">Pilih...</option>
                 {kelasList.map((k) => (
                   <option key={k.id} value={k.nama}>{k.nama}</option>
@@ -230,8 +298,11 @@ export default function Nilai() {
                     <td>
                       <input
                         type="number"
+                        min={0}
+                        max={100}
+                        step="any"
                         className="form-control"
-                        placeholder="0"
+                        placeholder="0 - 100"
                         value={r.nilai}
                         onChange={(e) => ubahNilai(r.nama, e.target.value)}
                       />
@@ -281,7 +352,7 @@ export default function Nilai() {
 
           {showLeger && (
             <div className="table-responsive mt-3" id="area-leger">
-              <h6 className="text-center fw-bold">LEGER NILAI KELAS {lKelas} - {lMapel}</h6>
+              <h6 className="text-center fw-bold">LEGER NILAI KELAS {legerKelas} - {legerMapel}</h6>
               <table className="table table-bordered table-sm table-striped">
                 <thead className="table-dark">
                   <tr>

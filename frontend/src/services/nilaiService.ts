@@ -10,8 +10,16 @@ export async function simpanNilai(
   namaGuru: string,
   dataNilai: NilaiInputRow[]
 ): Promise<void> {
-  const terisi = dataNilai.filter((d) => d.nilai !== "");
+  const terisi = dataNilai.filter((d) => d.nilai.trim() !== "");
   if (terisi.length === 0) return;
+
+  const nilaiTervalidasi = terisi.map((row) => {
+    const angka = Number(row.nilai.trim().replace(",", "."));
+    if (!Number.isFinite(angka) || angka < 0 || angka > 100) {
+      throw new Error(`Nilai untuk ${row.nama} tidak valid (harus angka 0–100).`);
+    }
+    return { nama: row.nama, nilai: angka };
+  });
 
   const now = new Date();
 
@@ -25,24 +33,31 @@ export async function simpanNilai(
   );
   const existingSnap = await getDocs(existingQ);
 
-  const batch = writeBatch(db);
-  existingSnap.docs.forEach((d) => batch.delete(d.ref));
-  terisi.forEach((row) => {
-    const ref = doc(collection(db, "nilai"));
-    batch.set(ref, {
-      waktu: now,
-      judulPenilaian: judul,
-      mapel,
-      kelas,
-      namaSiswa: row.nama,
-      nilai: parseFloat(row.nilai.replace(",", ".")) || 0,
-      namaGuru,
+  const UKURAN_BATCH = 400;
+  for (let i = 0; i < existingSnap.docs.length; i += UKURAN_BATCH) {
+    const delBatch = writeBatch(db);
+    existingSnap.docs.slice(i, i + UKURAN_BATCH).forEach((d) => delBatch.delete(d.ref));
+    await delBatch.commit();
+  }
+  for (let i = 0; i < nilaiTervalidasi.length; i += UKURAN_BATCH) {
+    const setBatch = writeBatch(db);
+    nilaiTervalidasi.slice(i, i + UKURAN_BATCH).forEach((row) => {
+      const ref = doc(collection(db, "nilai"));
+      setBatch.set(ref, {
+        waktu: now,
+        judulPenilaian: judul,
+        mapel,
+        kelas,
+        namaSiswa: row.nama,
+        nilai: row.nilai,
+        namaGuru,
+      });
     });
-  });
-  await batch.commit();
+    await setBatch.commit();
+  }
   if (auth.currentUser) await addDoc(collection(db, "auditLogs"), {
     aksi: "nilai_disimpan", actorUid: auth.currentUser.uid, actorEmail: auth.currentUser.email || "",
-    waktu: serverTimestamp(), detail: { kelas, mapel, judulPenilaian: judul, jumlahSiswa: terisi.length },
+    waktu: serverTimestamp(), detail: { kelas, mapel, judulPenilaian: judul, jumlahSiswa: nilaiTervalidasi.length },
   });
 }
 
