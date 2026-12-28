@@ -1,7 +1,7 @@
 import { useState } from "react";
 import Swal from "sweetalert2";
 import { useAuth } from "../context/AuthContext";
-import { gantiPasswordWajib } from "../services/authService";
+import { gantiPasswordWajib, PASSWORD_DEFAULT } from "../services/authService";
 
 export default function GantiPasswordWajib() {
   const { curUser, logout, tandaiPasswordSudahDiganti } = useAuth();
@@ -10,8 +10,16 @@ export default function GantiPasswordWajib() {
   const [loading, setLoading] = useState(false);
 
   async function handleSubmit() {
-    if (passwordBaru.length < 6) {
-      Swal.fire("Terlalu Pendek", "Password minimal 6 karakter.", "warning");
+    if (passwordBaru.length < 8) {
+      Swal.fire("Terlalu Pendek", "Password minimal 8 karakter.", "warning");
+      return;
+    }
+    if (!/[A-Za-z]/.test(passwordBaru) || !/\d/.test(passwordBaru)) {
+      Swal.fire("Password Lemah", "Password harus mengandung kombinasi huruf dan angka.", "warning");
+      return;
+    }
+    if (passwordBaru.toLowerCase() === PASSWORD_DEFAULT.toLowerCase()) {
+      Swal.fire("Tidak Boleh Sama", "Password baru tidak boleh sama dengan password awal.", "warning");
       return;
     }
     if (passwordBaru !== konfirmasi) {
@@ -50,7 +58,8 @@ export default function GantiPasswordWajib() {
         <input
           type="password"
           className="form-control mb-3 text-center rounded-pill"
-          placeholder="Password Baru (min. 6 karakter)"
+          placeholder="Password Baru (min. 8 karakter, huruf & angka)"
+          autoComplete="new-password"
           value={passwordBaru}
           disabled={loading}
           onChange={(e) => setPasswordBaru(e.target.value)}
@@ -59,6 +68,7 @@ export default function GantiPasswordWajib() {
           type="password"
           className="form-control mb-3 text-center rounded-pill"
           placeholder="Konfirmasi Password Baru"
+          autoComplete="new-password"
           value={konfirmasi}
           disabled={loading}
           onChange={(e) => setKonfirmasi(e.target.value)}

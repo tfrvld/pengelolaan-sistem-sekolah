@@ -65,6 +65,7 @@ export default function LoginScreen() {
         <input
           className="form-control mb-3 text-center rounded-pill"
           placeholder="Email atau nama"
+          autoComplete="username"
           value={identifier}
           disabled={loading}
           onChange={(e) => setIdentifier(e.target.value)}
@@ -78,6 +79,7 @@ export default function LoginScreen() {
             type={showPassword ? "text" : "password"}
             className="form-control text-center rounded-pill"
             placeholder="Password"
+            autoComplete="current-password"
             value={password}
             disabled={loading}
             onChange={(e) => setPassword(e.target.value)}
