@@ -10,6 +10,22 @@ export default function Pengaturan() {
   useEffect(() => { getConfig().then(setConfig); }, []);
 
   async function simpan(data: Partial<ConfigData>, label: string) {
+    if (data.linkSpreadsheet !== undefined) {
+      const url = data.linkSpreadsheet.trim();
+      if (url !== "") {
+        try {
+          const parsed = new URL(url);
+          if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+            await Swal.fire("URL tidak valid", "Link spreadsheet harus diawali https:// atau http://.", "warning");
+            return;
+          }
+        } catch {
+          await Swal.fire("URL tidak valid", "Format URL spreadsheet tidak valid.", "warning");
+          return;
+        }
+      }
+      data = { ...data, linkSpreadsheet: url };
+    }
     try { await updateConfig(data); setConfig(current => ({ ...current, ...data })); await Swal.fire("Tersimpan", `${label} berhasil disimpan.`, "success"); }
     catch (err) { await Swal.fire("Gagal", (err as Error).message, "error"); }
   }

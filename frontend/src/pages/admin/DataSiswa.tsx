@@ -90,7 +90,8 @@ export default function DataSiswa() {
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
   }
 
   async function handleMuatKelola(kelas = kelolaKelas) {
@@ -180,7 +181,7 @@ export default function DataSiswa() {
     }
 
     const rincian = Object.entries(perKelas)
-      .map(([k, n]) => `<li>${k}: <b>${n}</b> siswa</li>`)
+      .map(([k, n]) => `<li>${escapeHtml(k)}: <b>${n}</b> siswa</li>`)
       .join("");
 
     const hasil = await Swal.fire({
