@@ -29,10 +29,15 @@ service cloud.firestore {
           (myProfile().mapelAmpuan is string && myProfile().mapelAmpuan == data.mapel))));
     }
 
+    function validNilai(data) {
+      return data.nilai is number && data.nilai >= 0 && data.nilai <= 100;
+    }
+
     match /users/{userId} {
-      allow read: if isSignedIn();
+      allow read: if isAdmin() || (request.auth != null && request.auth.uid == userId);
       allow update: if isAdmin() || (isSignedIn() && request.auth.uid == userId &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['wajibGantiPassword']));
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['wajibGantiPassword']) &&
+        request.resource.data.wajibGantiPassword == false);
       allow create, delete: if isAdmin();
     }
 
@@ -58,39 +63,52 @@ service cloud.firestore {
     }
 
     match /siswa/{docId} {
-      allow read, write: if isSignedIn();
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
     }
 
     match /absensi/{docId} {
-      allow read, write: if isSignedIn();
-    }
-
-    match /nilai/{docId} {
       allow read: if isSignedIn();
       allow create: if canGrade(request.resource.data);
       allow update: if canGrade(request.resource.data) && canGrade(resource.data);
       allow delete: if canGrade(resource.data);
     }
 
+    match /nilai/{docId} {
+      allow read: if isSignedIn();
+      allow create: if canGrade(request.resource.data) && validNilai(request.resource.data);
+      allow update: if canGrade(request.resource.data) && canGrade(resource.data) && validNilai(request.resource.data);
+      allow delete: if canGrade(resource.data);
+    }
+
     match /agenda/{docId} {
-      allow read, write: if isSignedIn();
+      allow read: if isAdmin() || (isSignedIn() && resource.data.namaGuru == myProfile().nama);
+      allow create: if isSignedIn() && (isAdmin() || request.resource.data.namaGuru == myProfile().nama);
+      allow update, delete: if isAdmin() || (isSignedIn() && resource.data.namaGuru == myProfile().nama);
     }
 
     match /absenMasuk/{docId} {
-      allow read, write: if isSignedIn();
+      allow read, create: if isSignedIn();
+      allow update, delete: if isAdmin();
     }
 
     match /siswaBimbingan/{docId} {
-      allow read, write: if isSignedIn();
+      allow read: if isAdmin() || (isSignedIn() && resource.data.guruWali == myProfile().nama);
+      allow create: if isSignedIn() && (isAdmin() || request.resource.data.guruWali == myProfile().nama);
+      allow update, delete: if isAdmin() || (isSignedIn() && resource.data.guruWali == myProfile().nama);
     }
 
     match /bimbinganWali/{docId} {
-      allow read, write: if isSignedIn();
+      allow read: if isAdmin() || (isSignedIn() && resource.data.guruWali == myProfile().nama);
+      allow create: if isSignedIn() && (isAdmin() || request.resource.data.guruWali == myProfile().nama);
+      allow update, delete: if isAdmin() || (isSignedIn() && resource.data.guruWali == myProfile().nama);
     }
 
     match /auditLogs/{logId} {
       allow read: if isAdmin();
-      allow create: if isSignedIn() && request.resource.data.actorUid == request.auth.uid;
+      allow create: if isSignedIn() &&
+        request.resource.data.actorUid == request.auth.uid &&
+        request.resource.data.aksi is string;
       allow update, delete: if false;
     }
   }

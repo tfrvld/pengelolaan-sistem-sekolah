@@ -46,6 +46,29 @@ const PAGE_TITLES: Record<ViewId, string> = {
   "kelas-mapel": "Kelas & Mapel",
 };
 
+const ADMIN_ONLY_VIEWS: ReadonlySet<ViewId> = new Set([
+  "siswa",
+  "admin",
+  "audit",
+  "akun-guru",
+  "kelas-mapel",
+]);
+
+const GURU_ONLY_VIEWS: ReadonlySet<ViewId> = new Set([
+  "absenmasuk",
+  "absen",
+  "nilai",
+  "agenda",
+  "wali",
+  "rpp",
+]);
+
+function isViewAllowed(id: ViewId, role: "Admin" | "Guru"): boolean {
+  if (ADMIN_ONLY_VIEWS.has(id)) return role === "Admin";
+  if (GURU_ONLY_VIEWS.has(id)) return role === "Guru";
+  return true;
+}
+
 export default function Layout() {
   const { curUser, logout } = useAuth();
   const [activeView, setActiveView] = useState<ViewId>("home");
@@ -53,18 +76,21 @@ export default function Layout() {
 
   if (!curUser) return null;
 
+  const safeView: ViewId = isViewAllowed(activeView, curUser.role) ? activeView : "home";
+
   function handleNavigate(id: ViewId) {
+    if (!curUser || !isViewAllowed(id, curUser.role)) return;
     setActiveView(id);
     setMobileOpen(false);
   }
 
-  const ActivePage = PAGES[activeView];
+  const ActivePage = PAGES[safeView];
 
   return (
     <div className="wrapper" style={{ display: "flex", width: "100%" }}>
       <Sidebar
         curUser={curUser}
-        activeView={activeView}
+        activeView={safeView}
         onNavigate={handleNavigate}
         onLogout={logout}
         mobileOpen={mobileOpen}
@@ -79,7 +105,7 @@ export default function Layout() {
           >
             <i className="fas fa-bars text-primary"></i>
           </button>
-          <h5 className="fw-bold m-0 text-primary">{PAGE_TITLES[activeView].toUpperCase()}</h5>
+          <h5 className="fw-bold m-0 text-primary">{PAGE_TITLES[safeView].toUpperCase()}</h5>
         </div>
 
         <ActivePage />
