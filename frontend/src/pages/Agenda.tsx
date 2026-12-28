@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Swal from "sweetalert2";
 import { useAuth } from "../context/AuthContext";
 import { getKelas } from "../services/kelasService";
@@ -30,17 +30,17 @@ export default function Agenda() {
   const [filterMapel, setFilterMapel] = useState("");
   const [daftar, setDaftar] = useState<AgendaRow[]>([]);
 
-  useEffect(() => {
-    getKelas().then(setKelasList);
-    getMapel().then(setMapelList);
-    muatDaftar();
-  }, []);
-
-  async function muatDaftar() {
+  const muatDaftar = useCallback(async () => {
     if (!curUser) return;
     const data = await getAgenda(curUser.nama);
     setDaftar(data);
-  }
+  }, [curUser]);
+
+  useEffect(() => {
+    getKelas().then(setKelasList);
+    getMapel().then(setMapelList);
+    void muatDaftar();
+  }, [muatDaftar]);
 
   function updateForm<K extends keyof AgendaInput>(key: K, value: AgendaInput[K]) {
     setForm((f) => ({ ...f, [key]: value }));

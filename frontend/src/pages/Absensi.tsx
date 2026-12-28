@@ -32,6 +32,7 @@ export default function Absensi() {
   const [pertemuan, setPertemuan] = useState("1");
   const [tanggal, setTanggal] = useState("");
   const [inputRows, setInputRows] = useState<AbsensiInputRow[]>([]);
+  const [loadedKelas, setLoadedKelas] = useState("");
 
   const [rKelas, setRKelas] = useState("");
   const [rMapel, setRMapel] = useState("");
@@ -43,9 +44,19 @@ export default function Absensi() {
   const [loadingRekap, setLoadingRekap] = useState(false);
 
   useEffect(() => {
-    getKelas().then(setKelasList);
-    getMapel().then(setMapelList);
-  }, []);
+    let aktif = true;
+    const isGuru = curUser?.role === "Guru";
+    const allowedKelas = curUser?.kelasAmpuan || [];
+    const allowedMapel = Array.isArray(curUser?.mapelAmpuan) ? curUser.mapelAmpuan : [];
+    Promise.all([getKelas(), getMapel()]).then(([kelasItems, mapelItems]) => {
+      if (!aktif) return;
+      setKelasList(isGuru ? kelasItems.filter((k) => allowedKelas.includes(k.nama)) : kelasItems);
+      setMapelList(isGuru ? mapelItems.filter((m) => allowedMapel.includes(m.nama)) : mapelItems);
+    });
+    return () => {
+      aktif = false;
+    };
+  }, [curUser?.role, curUser?.kelasAmpuan, curUser?.mapelAmpuan]);
 
   async function muatSiswa() {
     if (!inputKelas) {
@@ -53,9 +64,20 @@ export default function Absensi() {
       return;
     }
     Swal.fire({ title: "Memuat...", didOpen: () => Swal.showLoading() });
-    const siswa = await getSiswaByKelas(inputKelas);
-    Swal.close();
-    setInputRows(siswa.map((s) => ({ nama: s.nama, status: "Hadir" as StatusAbsensiMapel })));
+    try {
+      const siswa = await getSiswaByKelas(inputKelas);
+      Swal.close();
+      if (siswa.length === 0) {
+        setInputRows([]);
+        setLoadedKelas("");
+        Swal.fire("Kosong", `Belum ada data siswa di kelas ${inputKelas}.`, "info");
+        return;
+      }
+      setInputRows(siswa.map((s) => ({ nama: s.nama, status: "Hadir" as StatusAbsensiMapel })));
+      setLoadedKelas(inputKelas);
+    } catch (err) {
+      Swal.fire("Gagal", (err as Error).message, "error");
+    }
   }
 
   function setAllStatus(status: StatusAbsensiMapel) {
@@ -67,16 +89,28 @@ export default function Absensi() {
   }
 
   async function simpan() {
+    if (!inputMapel || !inputKelas) {
+      Swal.fire("Error", "Pilih Mapel dan Kelas dulu", "error");
+      return;
+    }
     if (!tanggal) {
       Swal.fire("Error", "Isi Tanggal", "error");
       return;
     }
-    if (inputRows.length === 0) return;
+    const noPertemuan = parseInt(pertemuan, 10);
+    if (!Number.isFinite(noPertemuan) || noPertemuan < 1) {
+      Swal.fire("Error", "Nomor pertemuan harus angka minimal 1", "error");
+      return;
+    }
+    if (inputRows.length === 0 || loadedKelas !== inputKelas) {
+      Swal.fire("Error", "Klik tombol Muat terlebih dahulu untuk memuat daftar siswa kelas ini.", "error");
+      return;
+    }
     Swal.fire({ title: "Menyimpan...", didOpen: () => Swal.showLoading() });
     try {
-      await simpanAbsensi(inputKelas, inputMapel, pertemuan, tanggal, curUser!.nama, inputRows);
+      await simpanAbsensi(inputKelas, inputMapel, String(noPertemuan), tanggal, curUser!.nama, inputRows);
       Swal.fire("Sukses", "Absensi Tersimpan!", "success");
-      setPertemuan(String(parseInt(pertemuan) + 1));
+      setPertemuan(String(noPertemuan + 1));
     } catch (err) {
       Swal.fire("Gagal", (err as Error).message, "error");
     }
@@ -122,7 +156,15 @@ export default function Absensi() {
             </div>
             <div className="col-6 col-md-2">
               <label className="small fw-bold">Kelas</label>
-              <select className="form-select" value={inputKelas} onChange={(e) => setInputKelas(e.target.value)}>
+              <select
+                className="form-select"
+                value={inputKelas}
+                onChange={(e) => {
+                  setInputKelas(e.target.value);
+                  setInputRows([]);
+                  setLoadedKelas("");
+                }}
+              >
                 <option value="">Pilih...</option>
                 {kelasList.map((k) => (
                   <option key={k.id} value={k.nama}>{k.nama}</option>

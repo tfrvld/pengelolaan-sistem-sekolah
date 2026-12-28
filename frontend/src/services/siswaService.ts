@@ -30,12 +30,15 @@ export async function importSiswaBulk(namaList: string[], kelas: string): Promis
   const namaBersih = namaList.map((n) => n.trim()).filter((n) => n !== "");
   if (namaBersih.length === 0) return 0;
 
-  const batch = writeBatch(db);
-  namaBersih.forEach((nama) => {
-    const ref = doc(collection(db, "siswa"));
-    batch.set(ref, { nama, kelas, barcode: "" });
-  });
-  await batch.commit();
+  const UKURAN_BATCH = 400;
+  for (let i = 0; i < namaBersih.length; i += UKURAN_BATCH) {
+    const batch = writeBatch(db);
+    namaBersih.slice(i, i + UKURAN_BATCH).forEach((nama) => {
+      const ref = doc(collection(db, "siswa"));
+      batch.set(ref, { nama, kelas, barcode: "" });
+    });
+    await batch.commit();
+  }
   return namaBersih.length;
 }
 
@@ -49,11 +52,14 @@ export async function generateBarcodeMassal(): Promise<number> {
   const snap = await getDocs(q);
   if (snap.empty) return 0;
 
-  const batch = writeBatch(db);
-  snap.docs.forEach((d) => {
-    batch.update(d.ref, { barcode: buatKodeBarcode() });
-  });
-  await batch.commit();
+  const UKURAN_BATCH = 400;
+  for (let i = 0; i < snap.docs.length; i += UKURAN_BATCH) {
+    const batch = writeBatch(db);
+    snap.docs.slice(i, i + UKURAN_BATCH).forEach((d) => {
+      batch.update(d.ref, { barcode: buatKodeBarcode() });
+    });
+    await batch.commit();
+  }
   return snap.docs.length;
 }
 

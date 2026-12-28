@@ -114,9 +114,9 @@ export default function Dashboard() {
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const now = new Date();
-  const [bulanTerpilih, setBulanTerpilih] = useState(now.getMonth());
-  const [tahunTerpilih, setTahunTerpilih] = useState(now.getFullYear());
+  const [tahunSekarang] = useState(() => new Date().getFullYear());
+  const [bulanTerpilih, setBulanTerpilih] = useState(() => new Date().getMonth());
+  const [tahunTerpilih, setTahunTerpilih] = useState(() => new Date().getFullYear());
   const periodeTerpilih = BULAN.format(new Date(tahunTerpilih, bulanTerpilih, 1));
 
   useEffect(() => {
@@ -214,7 +214,7 @@ export default function Dashboard() {
         : null,
       tren,
       tahunTersedia: [...new Set([
-        now.getFullYear(),
+        tahunSekarang,
         tahunTerpilih,
         ...absensiTersaring.map((row) => Number(row.tanggal.slice(0, 4))).filter(Number.isFinite),
       ])].sort((a, b) => b - a),
@@ -223,7 +223,7 @@ export default function Dashboard() {
       ).size,
       jumlahNilai: nilaiValid.length,
     };
-  }, [curUser, data, now, bulanTerpilih, tahunTerpilih]);
+  }, [curUser, data, tahunSekarang, bulanTerpilih, tahunTerpilih]);
 
   const statCards = [
     {

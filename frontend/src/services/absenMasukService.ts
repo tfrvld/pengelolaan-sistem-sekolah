@@ -132,19 +132,22 @@ async function finalisasiAbsenOtomatis(tanggal: string): Promise<void> {
   const belumAbsen = siswaList.filter((s) => !sudahAbsen.has(s.nama));
   if (belumAbsen.length === 0) return;
 
-  const batch = writeBatch(db);
-  belumAbsen.forEach((s) => {
-    const ref = doc(collection(db, "absenMasuk"));
-    batch.set(ref, {
-      tanggal,
-      waktu: "-",
-      namaSiswa: s.nama,
-      kelas: s.kelas,
-      status: "Tidak Hadir",
-      barcode: "",
+  const UKURAN_BATCH = 400;
+  for (let i = 0; i < belumAbsen.length; i += UKURAN_BATCH) {
+    const batch = writeBatch(db);
+    belumAbsen.slice(i, i + UKURAN_BATCH).forEach((s) => {
+      const ref = doc(collection(db, "absenMasuk"));
+      batch.set(ref, {
+        tanggal,
+        waktu: "-",
+        namaSiswa: s.nama,
+        kelas: s.kelas,
+        status: "Tidak Hadir",
+        barcode: "",
+      });
     });
-  });
-  await batch.commit();
+    await batch.commit();
+  }
 
   // WA "Tidak Hadir" hanya untuk hari ini. Tanggal lampau tetap dicatat di database
   // tapi tidak dikirimi WA (mencegah orang tua dapat WA "tidak hadir" untuk hari lama/libur).

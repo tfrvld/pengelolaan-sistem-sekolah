@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Swal from "sweetalert2";
 import { useAuth } from "../context/AuthContext";
 import {
@@ -31,11 +31,7 @@ export default function Wali() {
   const [riwayat, setRiwayat] = useState<CatatanBimbinganRow[]>([]);
   const [catatan, setCatatan] = useState<CatatanBimbinganInput>(CATATAN_KOSONG);
 
-  useEffect(() => {
-    muatSemua();
-  }, []);
-
-  async function muatSemua() {
+  const muatSemua = useCallback(async () => {
     if (!curUser) return;
     const [s, r] = await Promise.all([
       getSiswaBimbingan(curUser.nama),
@@ -43,7 +39,11 @@ export default function Wali() {
     ]);
     setSiswaBimbingan(s);
     setRiwayat(r);
-  }
+  }, [curUser]);
+
+  useEffect(() => {
+    void muatSemua();
+  }, [muatSemua]);
 
   async function simpanSiswaBaru() {
     if (!namaBaru.trim() || !kelasBaru.trim()) {

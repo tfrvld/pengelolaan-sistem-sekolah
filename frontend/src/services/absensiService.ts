@@ -9,6 +9,15 @@ function formatJamMenit(d: Date): string {
   return `${h}:${m}`;
 }
 
+function parseTanggalISO(tanggal: string): { tahun: number; bulan: number; hari: number } {
+  const parts = tanggal.split("-").map(Number);
+  if (parts.length === 3 && parts.every((n) => Number.isFinite(n))) {
+    return { tahun: parts[0], bulan: parts[1], hari: parts[2] };
+  }
+  const d = new Date(tanggal);
+  return { tahun: d.getFullYear(), bulan: d.getMonth() + 1, hari: d.getDate() };
+}
+
 export async function simpanAbsensi(
   kelas: string,
   mapel: string,
@@ -20,9 +29,7 @@ export async function simpanAbsensi(
   if (data.length === 0) return;
 
   const now = new Date();
-  const tglObj = new Date(tanggal);
-  const bulan = tglObj.getMonth() + 1;
-  const tahun = tglObj.getFullYear();
+  const { bulan, tahun } = parseTanggalISO(tanggal);
   const waktu = formatJamMenit(now);
 
   // Hapus dulu data lama untuk kombinasi kelas+mapel+pertemuan+tanggal yang sama,
@@ -36,24 +43,31 @@ export async function simpanAbsensi(
   );
   const existingSnap = await getDocs(existingQ);
 
-  const batch = writeBatch(db);
-  existingSnap.docs.forEach((d) => batch.delete(d.ref));
-  data.forEach((row) => {
-    const ref = doc(collection(db, "absensi"));
-    batch.set(ref, {
-      waktu,
-      kelas,
-      mapel,
-      pertemuanKe,
-      tanggal,
-      namaSiswa: row.nama,
-      status: row.status,
-      namaGuru,
-      bulan,
-      tahun,
+  const UKURAN_BATCH = 400;
+  for (let i = 0; i < existingSnap.docs.length; i += UKURAN_BATCH) {
+    const delBatch = writeBatch(db);
+    existingSnap.docs.slice(i, i + UKURAN_BATCH).forEach((d) => delBatch.delete(d.ref));
+    await delBatch.commit();
+  }
+  for (let i = 0; i < data.length; i += UKURAN_BATCH) {
+    const setBatch = writeBatch(db);
+    data.slice(i, i + UKURAN_BATCH).forEach((row) => {
+      const ref = doc(collection(db, "absensi"));
+      setBatch.set(ref, {
+        waktu,
+        kelas,
+        mapel,
+        pertemuanKe,
+        tanggal,
+        namaSiswa: row.nama,
+        status: row.status,
+        namaGuru,
+        bulan,
+        tahun,
+      });
     });
-  });
-  await batch.commit();
+    await setBatch.commit();
+  }
 }
 
 export async function getLaporanAbsensi(
@@ -80,8 +94,8 @@ export async function getLaporanAbsensi(
   const meetings: Record<string, { tgl: string; jam: string }> = {};
   records.forEach((r) => {
     const p = r.pertemuanKe as string;
-    const d = new Date(r.tanggal);
-    const dtStr = `${d.getDate()}/${d.getMonth() + 1}`;
+    const { hari, bulan: bln } = parseTanggalISO(String(r.tanggal));
+    const dtStr = `${hari}/${bln}`;
     meetings[p] = { tgl: dtStr, jam: r.waktu || "" };
   });
 
